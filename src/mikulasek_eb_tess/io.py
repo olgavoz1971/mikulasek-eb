@@ -98,7 +98,12 @@ def _magnitudes(volc, flux: str | None, flux_err: str | None):
 
 
 def load_tess_votable(
-    path: str | Path, *, flux: str | None = None, flux_err: str | None = None
+    path: str | Path,
+    *,
+    flux: str | None = None,
+    flux_err: str | None = None,
+    period: float | None = None,
+    epoch_jd: float | None = None,
 ) -> dict:
     """Load time, magnitude, period and folding epoch from a VOTable.
 
@@ -113,11 +118,28 @@ def load_tess_votable(
     to fit: PDCSAP is the mission's own detrended product and can change the
     eclipse shape.
 
+    The VOTable standard does not require a ``period`` or ``epoch`` TABLE
+    PARAM; a file fetched straight from an archive can easily have neither,
+    unlike the test files shipped under ``data/``. Pass ``period`` and
+    ``epoch_jd`` explicitly when the researcher already has an ephemeris (their
+    own, or looked up, for example at AAVSO VSX) and the file does not need to
+    supply one. A value passed this way always wins over the file's own PARAM,
+    and no VOTable TABLE PARAM is read for that quantity.
+
     Args:
         path (str | Path): Path to a VOTable.
         flux (str | None): Flux column, one of ``get_flux_colnames``. None uses
             discovery and requires a single flux or magnitude column.
         flux_err (str | None): Error column of ``flux``.
+        period (float | None): Period (days) to use instead of the VOTable's
+            TABLE PARAM ``period``. None requires the file to carry one.
+        epoch_jd (float | None): Folding epoch to use instead of the VOTable's
+            TABLE PARAM ``epoch``, as an absolute JD already in the light
+            curve's own time system (no TIMESYS conversion is applied to this
+            value, unlike the file's own PARAM). None requires the file to
+            carry one. Convert an epoch from another source (for example AAVSO
+            VSX, which documents its epoch as HJD) to the light curve's time
+            system yourself before passing it, and say that you did.
 
     Returns:
         dict: ``t`` (absolute JD, d), ``mag``, ``sig``, ``title``, ``period``,
@@ -170,21 +192,43 @@ def load_tess_votable(
         raise ValueError("No finite magnitude and time rows in the VOTable.")
     mag, sig, t_jd = mag[ok], sig[ok], t_jd[ok]
 
-    period = volc.table.meta.get("period")
-    if period is None:
-        raise ValueError("VOTable has no TABLE PARAM period.")
-    period = float(period)
-    if not np.isfinite(period) or period <= 0:
-        raise ValueError(f"VOTable period={period!r} is not a positive finite period.")
+    if period is not None:
+        period = float(period)
+        if not np.isfinite(period) or period <= 0:
+            raise ValueError(f"period={period!r} is not a positive finite period.")
+    else:
+        period_meta = volc.table.meta.get("period")
+        if period_meta is None:
+            raise ValueError(
+                "VOTable has no TABLE PARAM period, and no period= was given. "
+                "A VOTable is not required to carry one: pass period= explicitly "
+                "when the researcher has an ephemeris (their own, or looked up, "
+                "for example at AAVSO VSX)."
+            )
+        period = float(period_meta)
+        if not np.isfinite(period) or period <= 0:
+            raise ValueError(
+                f"VOTable period={period!r} is not a positive finite period."
+            )
 
-    raw_epoch = volc.table.meta.get("epoch")
-    if raw_epoch is None:
-        raise ValueError("VOTable has no TABLE PARAM epoch (folding T0).")
-    epoch_jd = normalise_table_epoch_to_absolute_jd(volc, raw_epoch)
-    if epoch_jd is None or not np.isfinite(epoch_jd):
-        raise ValueError(
-            "Could not convert TABLE PARAM epoch to absolute JD via TIMESYS."
-        )
+    if epoch_jd is not None:
+        epoch_jd = float(epoch_jd)
+        if not np.isfinite(epoch_jd):
+            raise ValueError(f"epoch_jd={epoch_jd!r} is not finite.")
+    else:
+        raw_epoch = volc.table.meta.get("epoch")
+        if raw_epoch is None:
+            raise ValueError(
+                "VOTable has no TABLE PARAM epoch (folding T0), and no epoch_jd= "
+                "was given. Pass epoch_jd= explicitly (absolute JD, already in "
+                "this light curve's own time system) when the researcher has an "
+                "epoch (their own, or looked up, for example at AAVSO VSX)."
+            )
+        epoch_jd = normalise_table_epoch_to_absolute_jd(volc, raw_epoch)
+        if epoch_jd is None or not np.isfinite(epoch_jd):
+            raise ValueError(
+                "Could not convert TABLE PARAM epoch to absolute JD via TIMESYS."
+            )
 
     title = volc.table.meta.get("title") or volc.table.meta.get("name") or path.name
     logger.info(
