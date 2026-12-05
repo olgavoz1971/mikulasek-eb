@@ -11,6 +11,7 @@ baseline, then profile, then harmonics.
 
 from .contacts import ContactSettings, find_contacts
 from .candidates import Candidate, RuleSettings, propose_candidates, review_features
+from .describe import describe_lightcurve
 from .features import (
     FeatureSettings,
     Features,
@@ -31,6 +32,7 @@ __all__ = [
     "SelectionResult",
     "TieredResult",
     "TieredStep",
+    "describe_lightcurve",
     "extract_features",
     "find_contacts",
     "gamma_from_width_ratios",

@@ -19,6 +19,7 @@ from mikulasek_eb.selection import (
     SelectionResult,
     TieredResult,
     TieredStep,
+    describe_lightcurve,
     make_candidate,
 )
 
@@ -54,6 +55,7 @@ __all__ = [
     "SelectionResult",
     "TieredResult",
     "TieredStep",
+    "describe_lightcurve",
     "extract_features",
     "flag_folded_outliers",
     "flag_sap_background",

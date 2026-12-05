@@ -1,7 +1,7 @@
 # API reference
 
 Import locations. The root `mikulasek_eb` exports only the everyday surface (`fit`, `time`, `validate_lightcurve`, `fit_borrowed`, `run_staged_fit`, `FitOutput`, `TimingOutput`, `ModelSolution`, `FitPipelineResult`, `ParameterPlan`, `Config`, `ModelSpec`, `DataSetup`, `FitConfig`, `FitPolicy`, `TimingRecipe`, `EBModel`, `PROFILES`, `phase`, `mjd_to_jd`, `absolute_jd_to_mjd` and the errors). The functions below come from their own modules: `model`, `fitting`, `timing`, `tuning`, `tom`, `extensions`, `exposure`, `validity`, `borrow`, `descriptors`, `helpers`.
-Selection (survey-neutral, settings are arguments): `mikulasek_eb.selection` has `extract_features`, `review_features`, `propose_candidates`, `select_model`, `tiered_search`, `make_candidate`, `FeatureSettings`, `RuleSettings`, `Candidate`, `SelectionResult`, `TieredResult`. TESS adapter with calibrated settings: `mikulasek_eb_tess`.
+Selection (survey-neutral, settings are arguments): `mikulasek_eb.selection` has `extract_features`, `review_features`, `propose_candidates`, `select_model`, `tiered_search`, `make_candidate`, `describe_lightcurve`, `FeatureSettings`, `RuleSettings`, `Candidate`, `SelectionResult`, `TieredResult`. TESS adapter with calibrated settings: `mikulasek_eb_tess`.
 
 The signatures below are for the engine.
 
