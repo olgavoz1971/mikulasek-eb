@@ -26,7 +26,7 @@ from .solution import ModelSolution, package_version, plain
 from .helpers import mjd_to_jd
 from .model import phase, predicted_time
 from .timing import fit_minimum
-from .tom import time_with_recipe
+from .tom import eclipse_number_from_t0, time_with_recipe
 from .validity import require_ok
 
 logger = logging.getLogger(__name__)
@@ -310,9 +310,11 @@ class CycleTimingOutput:
     """Result of ``time_cycles``: one shift of the whole template per orbital cycle.
 
     Attributes:
-        cycles (dict): Arrays ``E`` (integer cycle), ``delta`` (days), ``T_primary`` and
-            ``T_secondary`` (absolute JD), ``sigma`` (days), ``n``, ``rchi2``.
-        rejected (list): Cycles that could not be timed (E, reason, detail).
+        cycles (dict): Arrays ``E`` (integer cycle counted from T0, the epoch of the
+            input, as in ``time``), ``E_m0`` (the same cycle counted from the fitted M0),
+            ``delta`` (days), ``T_primary`` and ``T_secondary`` (absolute JD),
+            ``sigma`` (days), ``n``, ``rchi2``.
+        rejected (list): Cycles that could not be timed (E from T0, E_m0, reason, detail).
         min_points (int): Point floor used.
         min_each_side (int): Per-side floor used.
         order (int): Per-cycle baseline polynomial degree.
@@ -368,6 +370,14 @@ def time_cycles(
     th = phase(t_mjd, ephem["M0"], ephem["P0"], ephem.get("Pdot", 0.0))
     n_min = int(np.floor(float(np.min(th)) + 0.25))
     n_max = int(np.floor(float(np.max(th)) + 0.25 - 1e-9))
+    t0_jd = float(prov["epoch_jd"])
+    period_in = float(prov["period_input_days"])
+
+    def e_from_t0(n):
+        """Cycle number from T0 of the cycle numbered ``n`` from M0."""
+        t_pri = predicted_time(float(n), ephem["M0"], ephem["P0"], ephem.get("Pdot", 0.0))
+        return float(eclipse_number_from_t0(float(mjd_to_jd(t_pri)), t0_jd, period_in))
+
     rows = []
     rejected = []
     for n in range(n_min, n_max + 1):
@@ -379,12 +389,12 @@ def time_cycles(
         n_after = n_in - n_before
         if n_in < min_points:
             rejected.append(
-                dict(E=float(n), reason="too_few_points", detail=f"n={n_in}")
+                dict(E=e_from_t0(n), E_m0=float(n), reason="too_few_points", detail=f"n={n_in}")
             )
             continue
         if n_before < min_each_side or n_after < min_each_side:
             rejected.append(
-                dict(E=float(n), reason="one_side_uncovered", detail=f"n={n_in}")
+                dict(E=e_from_t0(n), E_m0=float(n), reason="one_side_uncovered", detail=f"n={n_in}")
             )
             continue
         try:
@@ -404,7 +414,8 @@ def time_cycles(
             logger.warning("cycle %s fit failed: %s: %s", n, type(exc).__name__, exc)
             rejected.append(
                 dict(
-                    E=float(n),
+                    E=e_from_t0(n),
+                    E_m0=float(n),
                     reason="fit_failed",
                     detail=f"{type(exc).__name__}: {exc}",
                 )
@@ -418,7 +429,8 @@ def time_cycles(
         )
         rows.append(
             dict(
-                E=float(n),
+                E=e_from_t0(n),
+                E_m0=float(n),
                 delta=float(fit.delta),
                 T_primary=float(mjd_to_jd(t_pri + fit.delta)),
                 T_secondary=float(mjd_to_jd(t_sec + fit.delta)),
@@ -430,7 +442,9 @@ def time_cycles(
     if not rows:
         cycles = {
             k: np.array([])
-            for k in ("E", "delta", "T_primary", "T_secondary", "sigma", "n", "rchi2")
+            for k in (
+                "E", "E_m0", "delta", "T_primary", "T_secondary", "sigma", "n", "rchi2"
+            )
         }
     else:
         cycles = {k: np.array([row[k] for row in rows]) for k in rows[0]}

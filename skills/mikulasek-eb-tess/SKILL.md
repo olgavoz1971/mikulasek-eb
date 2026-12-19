@@ -84,6 +84,10 @@ The default window comes from the profile descriptors, not from a scan (`mikulas
 
 The fits the tests run on the files in `data/` are examples: `fit_ek_com.py`, `fit_aa_and.py`, `fit_xy_boo.py`, `fit_v477_lyr.py`, `fit_av_del.py`, `fit_ar_aur.py`. Each writes `fit.png` and `trend.png` under `examples/out/`. `time_ek_com.py` times EK Com and writes the fit, the trend, the O-C, the folded half-width and one figure per timed eclipse. `fit_v477_lyr.py`, `fit_av_del.py` and `fit_ar_aur.py` also write the Table 1 comparison figure.
 
+## 7b. Several sectors with different cadences
+
+For one O–C point per sector (20 s to 30 min cadences mixed), follow `mikulasek-eb`, section 6, "One time per interval". Clean and run the features and the tiered search on every sector. Take the template from the best-sampled sector whose status is `ok`. Then call `mikulasek_eb.borrow.shift_per_interval` per sector, each with its own `DataSetup(exposure_days=tess_exposure_days(t)[0], ...)`. A 1800 s sector often has fewer than 2 points per FWHM: its own tiered search may end without an `ok` candidate, and per-eclipse timing is then not possible. The borrowed shift still is. Draw the features of every sector with `mikulasek_eb_tess.plotting.plot_features(..., style="paper")`.
+
 ## 8. TESS specifics of the core rules
 
 - Baselines: one polynomial per orbit, split at gaps longer than about 0.5 d (`FEATURES.gap_days`). Order 0 or 1 for an already detrended light curve.
