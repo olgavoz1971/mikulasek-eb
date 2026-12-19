@@ -261,7 +261,14 @@ def _on_bound(value: float, low: float, high: float) -> str | None:
     return None
 
 
-def _limit_reasons(model: EBModel, p: dict, scale: float, exposure_phase: float | None) -> list[str]:
+def _limit_reasons(
+    model: EBModel,
+    p: dict,
+    scale: float,
+    exposure_phase: float | None,
+    *,
+    shape: bool = True,
+) -> list[str]:
     """Limits on Gamma, FWHM and depth of each profile copy.
 
     Args:
@@ -269,13 +276,15 @@ def _limit_reasons(model: EBModel, p: dict, scale: float, exposure_phase: float 
         p (dict): Template parameters.
         scale (float): ``amplitude_scale`` of the data (mag).
         exposure_phase (float | None): Exposure in cycles, or None.
+        shape (bool): Check the shape limits (D, Gamma, FWHM). False checks the
+            depth limits only.
 
     Returns:
         list[str]: One sentence per violated limit.
     """
     reasons = []
     for key, (low, high) in shape_bounds(scale).items():
-        if key not in p:
+        if key not in p or (not shape and not key.startswith("A")):
             continue
         side = _on_bound(float(p[key]), low, high)
         if side is not None:
@@ -283,6 +292,8 @@ def _limit_reasons(model: EBModel, p: dict, scale: float, exposure_phase: float 
                 f"{key}={p[key]:.4g} is on or beyond its {side} bound "
                 f"({low:.4g} to {high:.4g})"
             )
+    if not shape:
+        return reasons
     for comp in components(model, p):
         name = comp["name"]
         if comp["D"] <= 0.0:
@@ -387,8 +398,15 @@ def assess_fit(
     start: dict | None = None,
     noise: float | None = None,
     scale: float | None = None,
+    frozen_shape: bool = False,
 ) -> FitVerdict:
     """Decide whether the adopted template is a believable eclipse model.
+
+    With ``frozen_shape=True`` (a borrowed fit whose eclipse shape is held at the values
+    of a reference solution, which was judged on its own data) the shape limits (D,
+    Gamma, FWHM against the cycle and against the exposure) and the core point count
+    do not decide the status: they are reported as warnings. The depth limits, the
+    core-miss test and the exposure-integral test still decide it.
 
     Args:
         t_mjd (ndarray): Times used in the fit (MJD).
@@ -404,6 +422,7 @@ def assess_fit(
         noise (float | None): Out-of-eclipse noise (mag). None measures it from the data.
         scale (float | None): ``amplitude_scale`` used for the solver bounds. None measures it
             from ``mag``.
+        frozen_shape (bool): The eclipse shape was not fitted (see above).
 
     Returns:
         FitVerdict: Status, reasons and warnings.
@@ -417,7 +436,16 @@ def assess_fit(
     exposure_phase = (
         None if model.exposure_days is None else model.exposure_days / model.period_days
     )
-    bound_reasons = _limit_reasons(model, result.p, scale, exposure_phase)
+    bound_reasons = _limit_reasons(
+        model, result.p, scale, exposure_phase, shape=not frozen_shape
+    )
+    warnings = []
+    if frozen_shape:
+        warnings += [
+            f"shape frozen from the reference, not judged here: {r}"
+            for r in _limit_reasons(model, result.p, scale, exposure_phase)
+            if r not in bound_reasons
+        ]
 
     unresolved = []
     with np.errstate(all="ignore"):
@@ -425,12 +453,15 @@ def assess_fit(
     if not np.all(np.isfinite(res)):
         unresolved.append("the residuals are not finite")
     else:
-        unresolved += _core_reasons(res, th, g, noise)
+        for reason in _core_reasons(res, th, g, noise):
+            if frozen_shape and "points in the core" in reason:
+                warnings.append(f"shape frozen from the reference: {reason}")
+            else:
+                unresolved.append(reason)
     comb = _exposure_reason(model, result.p, noise)
     if comb:
         unresolved.append(comb)
 
-    warnings = []
     for key in ("C1", "C2"):
         if key in result.p and not C_WARN[0] <= result.p[key] <= C_WARN[1]:
             warnings.append(f"{key}={result.p[key]:.3g} outside {C_WARN}")

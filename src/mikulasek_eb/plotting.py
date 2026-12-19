@@ -11,6 +11,7 @@ from matplotlib.ticker import MaxNLocator
 
 from .helpers import absolute_jd_to_mjd, mjd_to_jd
 from .model import EBModel, phase, predicted_time
+from .plotstyle import PlotStyle, get_style
 from .timing import combined_flags, effective_window, event_curve
 from .tom import eclipse_number_from_t0
 
@@ -139,6 +140,7 @@ def plot_global_fit(
     timescale: str | None = None,
     save_path: str | None = None,
     note: str | None = None,
+    style: str | PlotStyle = "paper",
 ) -> None:
     """Plot time series, fold, both minima, and residuals (matplotlib).
 
@@ -164,23 +166,16 @@ def plot_global_fit(
         save_path (str, optional): If set, also save the figure to this path.
         note (str, optional): Figure subtitle; the default describes single- or
             two-component templates.
+        style (str | PlotStyle): ``"paper"`` (default), ``"slides"`` (the former
+            20 pt look) or a ``plotstyle.PlotStyle``.
     """
+    st = get_style(style)
     phi = theta - np.round(theta)
     phi_grid = np.linspace(FOLD_PHASE_MIN, FOLD_PHASE_MAX, FOLD_PHASE_GRID_N)
     zoom = np.linspace(-PRIMARY_PHASE_ZOOM_HALF, PRIMARY_PHASE_ZOOM_HALF, 2000)
     mag_corr = mag - (yhat - f_template)
     same = p_single is p_adopted or p_single == p_adopted
-    # Default matplotlib size is 10 pt. Twice that, for this figure only.
-    style = {
-        "font.size": 20,
-        "axes.labelsize": 20,
-        "axes.titlesize": 22,
-        "legend.fontsize": 18,
-        "xtick.labelsize": 18,
-        "ytick.labelsize": 18,
-    }
-
-    with plt.rc_context(style):
+    with plt.rc_context(st.rc()):
         _draw_global_fit(
             t_jd,
             mag,
@@ -199,6 +194,7 @@ def plot_global_fit(
             timescale,
             save_path,
             note,
+            st,
         )
 
 
@@ -220,8 +216,9 @@ def _draw_global_fit(
     timescale,
     save_path,
     note,
+    st: PlotStyle,
 ) -> None:
-    """Draw the four panels. Called with the enlarged font already set.
+    """Draw the four panels. Called with the style's fonts already set.
 
     Args:
         t_jd (ndarray): Absolute Julian Date.
@@ -241,15 +238,17 @@ def _draw_global_fit(
         timescale (str | None): Time-scale name for the axis.
         save_path (str | None): File to write.
         note (str | None): Figure subtitle.
+        st (PlotStyle): Figure style.
     """
-    fig, axes = plt.subplots(4, 1, figsize=(16, 24), sharex=False)
+    ms, lw = st.marker_scale, st.line_scale
+    fig, axes = plt.subplots(4, 1, figsize=st.figsize(16, 24), sharex=False)
     ax = axes[0]
     ax.errorbar(
         t_jd,
         mag,
         yerr=sig,
         fmt="o",
-        ms=2,
+        ms=2 * ms,
         alpha=0.35,
         elinewidth=0.4,
         capsize=0,
@@ -262,7 +261,7 @@ def _draw_global_fit(
             t_jd,
             yhat,
             color=LINE_ADOPTED_COLOUR,
-            lw=LINE_TIME_SERIES_WIDTH,
+            lw=LINE_TIME_SERIES_WIDTH * lw,
             zorder=5,
             label="fit",
         )
@@ -273,7 +272,7 @@ def _draw_global_fit(
                 t_jd[m],
                 yhat[m],
                 color=LINE_ADOPTED_COLOUR,
-                lw=LINE_TIME_SERIES_WIDTH,
+                lw=LINE_TIME_SERIES_WIDTH * lw,
                 zorder=5,
                 label="fit" if i == 0 else None,
             )
@@ -292,7 +291,7 @@ def _draw_global_fit(
         mag_fold[ord_],
         yerr=sig_fold[ord_],
         fmt="o",
-        ms=2,
+        ms=2 * ms,
         alpha=0.35,
         elinewidth=0.4,
         capsize=0,
@@ -305,7 +304,7 @@ def _draw_global_fit(
             phi_grid,
             model(phi_grid, p_single),
             color=LINE_SINGLE_COLOUR,
-            lw=LINE_SINGLE_WIDTH,
+            lw=LINE_SINGLE_WIDTH * lw,
             zorder=4,
             label="single-component",
         )
@@ -313,7 +312,7 @@ def _draw_global_fit(
         phi_grid,
         model(phi_grid, p_adopted),
         color=LINE_ADOPTED_COLOUR,
-        lw=LINE_ADOPTED_WIDTH,
+        lw=LINE_ADOPTED_WIDTH * lw,
         zorder=5,
         label="adopted fit",
     )
@@ -332,7 +331,7 @@ def _draw_global_fit(
         mag_corr[in_p],
         yerr=sig[in_p],
         fmt="o",
-        ms=4,
+        ms=4 * ms,
         alpha=0.5,
         elinewidth=0.4,
         capsize=0,
@@ -345,7 +344,7 @@ def _draw_global_fit(
         mag_corr[in_s],
         yerr=sig[in_s],
         fmt="s",
-        ms=4,
+        ms=4 * ms,
         alpha=0.5,
         elinewidth=0.4,
         capsize=0,
@@ -359,7 +358,7 @@ def _draw_global_fit(
             zoom,
             model(zoom, p_single),
             colour=LINE_SINGLE_COLOUR,
-            width=LINE_SINGLE_WIDTH,
+            width=LINE_SINGLE_WIDTH * lw,
             label="single-component",
         )
         _draw_template(
@@ -367,7 +366,7 @@ def _draw_global_fit(
             zoom,
             model(0.5 + zoom, p_single),
             colour=LINE_SINGLE_COLOUR,
-            width=LINE_SINGLE_WIDTH,
+            width=LINE_SINGLE_WIDTH * lw,
             label=None,
         )
     _draw_template(
@@ -375,7 +374,7 @@ def _draw_global_fit(
         zoom,
         model(zoom, p_adopted),
         colour=LINE_ADOPTED_COLOUR,
-        width=LINE_ADOPTED_WIDTH,
+        width=LINE_ADOPTED_WIDTH * lw,
         label="adopted fit",
     )
     _draw_template(
@@ -383,7 +382,7 @@ def _draw_global_fit(
         zoom,
         model(0.5 + zoom, p_adopted),
         colour=LINE_ADOPTED_COLOUR,
-        width=LINE_ADOPTED_WIDTH,
+        width=LINE_ADOPTED_WIDTH * lw,
         label=None,
     )
     ax.set_xlabel("Phase from minimum centre")
@@ -394,8 +393,8 @@ def _draw_global_fit(
     ax = axes[3]
     res = mag - yhat
     phi_res, res_fold = replicate_folded_points(phi, res)
-    ax.scatter(phi_res, 1e3 * res_fold, s=4, alpha=0.35, zorder=1, label="residual")
-    ax.axhline(0.0, color=LINE_ADOPTED_COLOUR, lw=1.2, zorder=5)
+    ax.scatter(phi_res, 1e3 * res_fold, s=4 * ms**2, alpha=0.35, zorder=1, label="residual")
+    ax.axhline(0.0, color=LINE_ADOPTED_COLOUR, lw=1.2 * lw, zorder=5)
     ax.set_xlabel("Phase")
     ax.set_xlim(FOLD_PHASE_MIN, FOLD_PHASE_MAX)
     ax.set_ylabel("Residual (mmag)")
@@ -409,7 +408,7 @@ def _draw_global_fit(
     fig.suptitle(note, y=0.995)
     plt.tight_layout()
     if save_path:
-        fig.savefig(save_path, dpi=120, bbox_inches="tight")
+        fig.savefig(save_path, dpi=st.dpi, bbox_inches="tight")
     import matplotlib
 
     if matplotlib.get_backend().lower() != "agg":
@@ -427,6 +426,7 @@ def plot_instrumental_trend(
     title: str,
     *,
     injected_mag=None,
+    style: str | PlotStyle = "paper",
 ) -> None:
     """Save the fitted instrumental trend next to the light curve and the template.
 
@@ -443,11 +443,19 @@ def plot_instrumental_trend(
         save_path (str | Path): File to write.
         title (str): Figure title.
         injected_mag (ndarray | None): Instrumental trend known independently, in magnitudes.
+        style (str | PlotStyle): ``"paper"`` (default), ``"slides"`` or a ``PlotStyle``.
     """
+    st = get_style(style)
+    with plt.rc_context(st.rc()):
+        _draw_instrumental_trend(t, mag, yhat, template, save_path, title, injected_mag, st)
+
+
+def _draw_instrumental_trend(t, mag, yhat, template, save_path, title, injected_mag, st):
+    """Draw the three trend panels (see ``plot_instrumental_trend``)."""
     t = np.asarray(t, float)
     mag = np.asarray(mag, float)
     trend = np.asarray(yhat, float) - np.asarray(template, float)
-    fig, axes = plt.subplots(3, 1, figsize=(12, 9), sharex=True)
+    fig, axes = plt.subplots(3, 1, figsize=st.figsize(14, 10.5), sharex=True)
     axes[0].plot(t, mag, ".", ms=2, color="0.6", label="data")
     axes[0].plot(t, yhat, "r-", lw=0.8, label="template + trend")
     axes[0].invert_yaxis()
@@ -470,7 +478,7 @@ def plot_instrumental_trend(
     axes[2].set_xlabel("time (days)")
     axes[2].legend(loc="upper right")
     fig.tight_layout()
-    fig.savefig(save_path, dpi=100)
+    fig.savefig(save_path, dpi=st.dpi)
     plt.close(fig)
 
 
@@ -1029,11 +1037,11 @@ def _cycle_events(solution, timing) -> list[dict]:
     ephem = solution.ephem
     events = []
     cycles = timing.cycles
-    for i, e_m0 in enumerate(np.asarray(cycles.get("E", []), float)):
+    for i, e_m0 in enumerate(np.asarray(cycles.get("E_m0", []), float)):
         t_pri_jd = float(cycles["T_primary"][i])
         events.append(
             dict(
-                E=float(eclipse_number_from_t0(t_pri_jd, t0_jd, period)),
+                E=float(cycles["E"][i]),
                 E_m0=float(e_m0),
                 timed=True,
                 T_primary_mjd=float(absolute_jd_to_mjd(t_pri_jd)),
@@ -1048,7 +1056,7 @@ def _cycle_events(solution, timing) -> list[dict]:
             )
         )
     for item in timing.rejected:
-        e_m0 = float(item["E"])
+        e_m0 = float(item["E_m0"])
         t_pri_mjd = float(
             predicted_time(e_m0, ephem["M0"], ephem["P0"], ephem.get("Pdot", 0.0))
         )
@@ -1415,3 +1423,206 @@ def save_timing_cycles(t_mjd, mag, sig, solution, timing, out_dir, cycles=None) 
             plt.close(fig)
         paths.append(path)
     return paths
+
+
+# ------------------------------------------------------------------- O-C diagram
+OC_PRIMARY_COLOUR = "#0072B2"
+OC_SECONDARY_COLOUR = "#D55E00"
+
+
+def plot_oc(
+    E,
+    T_jd,
+    sigma_days,
+    period_days: float,
+    epoch_jd: float,
+    *,
+    labels=None,
+    x_axis: str = "time",
+    fit_deg: int | None = None,
+    title: str | None = None,
+    save_path=None,
+    style: str | PlotStyle = "paper",
+):
+    """Draw an O-C diagram against a given linear ephemeris.
+
+    O-C = T - (epoch + E * period), in seconds. Integer E are primaries (blue circles),
+    half-integer E secondaries (orange squares). Optionally a weighted polynomial
+    ephemeris (``timing.fit_ephemeris``) is fitted to all points and drawn.
+
+    Args:
+        E (array): Eclipse numbers counted from ``epoch_jd``.
+        T_jd (array): Times of minima, absolute JD.
+        sigma_days (array): Errors of T (days).
+        period_days (float): Period of the reference ephemeris (days).
+        epoch_jd (float): Epoch of the reference ephemeris (absolute JD).
+        labels (list[str] | None): Text next to each point (for example the sector).
+        x_axis (str): ``"time"`` (JD - 2400000.5) or ``"E"`` (eclipse number).
+        fit_deg (int | None): Degree of the fitted ephemeris to draw; None draws none.
+        title (str | None): Figure title.
+        save_path (str | Path | None): File to write.
+        style (str | PlotStyle): ``"paper"`` (default), ``"slides"`` or a ``PlotStyle``.
+
+    Returns:
+        tuple: ``(fig, info)``; ``info`` has ``oc_s`` (array) and, with ``fit_deg``,
+        ``coef`` (increasing order, days), ``residual_s`` and ``chi2``.
+
+    Raises:
+        ValueError: If the arrays differ in length or ``x_axis`` is unknown.
+    """
+    from .timing import fit_ephemeris
+
+    E, T, sg = (np.asarray(a, float) for a in (E, T_jd, sigma_days))
+    if not (len(E) == len(T) == len(sg)):
+        raise ValueError("E, T_jd and sigma_days must have the same length")
+    if x_axis not in ("time", "E"):
+        raise ValueError(f"x_axis must be 'time' or 'E', not {x_axis!r}")
+    st = get_style(style)
+    oc = (T - (epoch_jd + E * period_days)) * DAY_S
+    x = T - 2400000.5 if x_axis == "time" else E
+    info = dict(oc_s=oc)
+    with plt.rc_context(st.rc()):
+        fig, ax = plt.subplots(figsize=st.figsize(14, 7))
+        prim = np.isclose(E, np.round(E))
+        for mask, colour, mark, name in (
+            (prim, OC_PRIMARY_COLOUR, "o", "primary"),
+            (~prim, OC_SECONDARY_COLOUR, "s", "secondary"),
+        ):
+            if mask.any():
+                ax.errorbar(
+                    x[mask], oc[mask], yerr=sg[mask] * DAY_S, fmt=mark,
+                    ms=8 * st.marker_scale, color=colour, ecolor=colour,
+                    elinewidth=1.2 * st.line_scale, capsize=4 * st.marker_scale,
+                    label=name, zorder=3,
+                )
+        if labels is not None:
+            for xi, yi, lab in zip(x, oc, labels):
+                ax.annotate(str(lab), (xi, yi), textcoords="offset points", xytext=(5, 6))
+        if fit_deg is not None:
+            coef, res, _ = fit_ephemeris(T, sg, E, fit_deg)
+            grid_e = np.linspace(E.min(), E.max(), 200)
+            model_t = np.polyval(coef[::-1], grid_e)
+            gx = model_t - 2400000.5 if x_axis == "time" else grid_e
+            ax.plot(
+                gx, (model_t - (epoch_jd + grid_e * period_days)) * DAY_S, "--",
+                color="0.4", lw=1.2 * st.line_scale, label=f"fitted ephemeris, degree {fit_deg}",
+            )
+            info.update(coef=coef, residual_s=res * DAY_S, chi2=float(np.sum((res / sg) ** 2)))
+        ax.axhline(0.0, color="0.7", lw=0.8 * st.line_scale, zorder=1)
+        ax.set_xlabel("JD - 2400000.5" if x_axis == "time" else "Eclipse number E")
+        ax.set_ylabel("O-C (s)")
+        ax.set_title(
+            title or f"O-C against P = {period_days:.10g} d, T0 = JD {epoch_jd:.6f}"
+        )
+        ax.legend(loc="best")
+        fig.tight_layout()
+        if save_path:
+            fig.savefig(save_path, dpi=st.dpi)
+    return fig, info
+
+
+# ------------------------------------------------------- residuals near the eclipses
+def plot_binned_residuals(
+    t_mjd,
+    mag,
+    sig,
+    solution,
+    *,
+    half: float = 0.2,
+    step: float = 0.01,
+    asym_half: float = 0.1,
+    title: str | None = None,
+    save_path=None,
+    style: str | PlotStyle = "paper",
+):
+    """Mean residual in phase bins around both eclipses, from a saved solution.
+
+    The residual is data minus the full prediction (template and the per-segment
+    baselines of the solution's data setup, ``helpers.predicted_magnitude``). An
+    antisymmetric pattern about a centre is an asymmetric minimum, which the
+    symmetric template cannot follow; times measured by different methods then
+    differ. Its size is given as mean(residual, egress) - mean(residual, ingress) within
+    ``asym_half`` of the centre.
+
+    Args:
+        t_mjd (ndarray): Times (MJD), as used for the solution.
+        mag (ndarray): Magnitudes.
+        sig (ndarray): Magnitude errors.
+        solution (ModelSolution): Solution with the template and ephemeris.
+        half (float): Half-width of the binned range around each centre (cycles).
+        step (float): Bin width (cycles).
+        asym_half (float): Half-range for the egress minus ingress number (cycles).
+        title (str | None): Figure title.
+        save_path (str | Path | None): File to write.
+        style (str | PlotStyle): ``"paper"`` (default), ``"slides"`` or a ``PlotStyle``.
+
+    Returns:
+        tuple: ``(fig, info)``; ``info[kind]`` holds ``centres``, ``mean_mmag``,
+        ``se_mmag`` and ``asymmetry_mmag`` with ``asymmetry_se_mmag`` for ``primary``
+        and ``secondary``.
+    """
+    from .helpers import predicted_magnitude
+
+    t, y, s = (np.asarray(a, float) for a in (t_mjd, mag, sig))
+    st = get_style(style)
+    data = solution.config.data
+    seg = (
+        None
+        if data.gap_split_days is None
+        else np.cumsum(np.r_[0, np.diff(t) > data.gap_split_days])
+    )
+    yhat, _, theta = predicted_magnitude(
+        t, y, s, solution.build_model(), solution.p, solution.ephem, seg, data.baseline_order
+    )
+    res = 1e3 * (y - yhat)
+    edges = np.arange(-half, half + 0.5 * step, step)
+    mid = 0.5 * (edges[1:] + edges[:-1])
+    info = {}
+    with plt.rc_context(st.rc()):
+        fig, axes = plt.subplots(1, 2, figsize=st.figsize(16, 6), sharey=True)
+        for ax, (kind, centre, colour) in zip(
+            axes,
+            (("primary", 0.0, OC_PRIMARY_COLOUR), ("secondary", 0.5, OC_SECONDARY_COLOUR)),
+        ):
+            x = (theta - centre + 0.5) % 1.0 - 0.5
+            idx = np.digitize(x, edges) - 1
+            mean = np.full(len(mid), np.nan)
+            se = np.full(len(mid), np.nan)
+            for b in range(len(mid)):
+                v = res[idx == b]
+                if v.size > 3:
+                    mean[b] = v.mean()
+                    se[b] = v.std(ddof=1) / np.sqrt(v.size)
+            egress = res[(x > 0) & (x < asym_half)]
+            ingress = res[(x < 0) & (x > -asym_half)]
+            if egress.size > 3 and ingress.size > 3:
+                asym = float(egress.mean() - ingress.mean())
+                asym_se = float(
+                    np.hypot(
+                        egress.std(ddof=1) / np.sqrt(egress.size),
+                        ingress.std(ddof=1) / np.sqrt(ingress.size),
+                    )
+                )
+            else:
+                asym, asym_se = float("nan"), float("nan")
+            info[kind] = dict(
+                centres=mid, mean_mmag=mean, se_mmag=se,
+                asymmetry_mmag=asym, asymmetry_se_mmag=asym_se,
+            )
+            ax.errorbar(
+                mid, mean, yerr=se, fmt="o-", ms=5 * st.marker_scale,
+                lw=1.0 * st.line_scale, color=colour,
+            )
+            ax.axhline(0.0, color="0.6", lw=0.8 * st.line_scale)
+            ax.axvline(0.0, color="0.6", lw=0.8 * st.line_scale, ls=":")
+            ax.set_title(
+                f"{kind}: egress - ingress = {asym:+.1f} $\\pm$ {asym_se:.1f} mmag"
+            )
+            ax.set_xlabel("Phase from the eclipse centre (cycles)")
+        axes[0].set_ylabel("Mean residual (mmag; positive = fainter)")
+        if title:
+            fig.suptitle(title)
+        fig.tight_layout()
+        if save_path:
+            fig.savefig(save_path, dpi=st.dpi)
+    return fig, info

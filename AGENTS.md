@@ -35,4 +35,4 @@ Figures go to `examples/out/`, which is gitignored.
 - `working_scripts/` is how the tests call the engine, including the Table 1 comparison. It is not a second public API.
 - `references/` holds the star manifest and `api.md`. Use `api.md` to check a name. The manifest is test data.
 - `todo.md` is the development log. It is not a procedure for a fit.
-- `docs/mikulasek_implementation_notes.md` records differences from the paper. `docs/runaway_fits.md` records why a finished fit is marked `ok`, `bound-active` or `unresolved`. `docs/feature_spec.md` records how features are measured. Read them when the skill points there. Do not promote a note in `todo.md` over the skill.
+- `docs/mikulasek_implementation_notes.md` records differences from the paper. `docs/runaway_fits.md` records why a finished fit is marked `ok`, `bound-active` or `unresolved`. `docs/feature_spec.md` records how features are measured. `docs/solver_convergence.md` records why the solver can stop early when M0 is fitted, and the proposed statistical stop rule (not implemented). Read them when the skill points there. Do not promote a note in `todo.md` over the skill.

@@ -239,6 +239,30 @@ def _bounded_solve(resid, x0, names, bounds):
 
 
 # ------------------------------------------------------------- global fit
+# Finite-difference step of M0 (cycles) for the covariance. The solver itself sees
+# M0 as an absolute MJD; its own Jacobian then uses a step relative to |M0| (~80 s
+# on a TESS sector), which made sigma(M0) up to ~60 times too large (Dec 2026).
+M0_COV_STEP_CYCLES = 1e-5
+
+
+def _m0_column(resid, x, k, h):
+    """Central-difference derivative of the residuals with respect to x[k].
+
+    Args:
+        resid (callable): Residual function of the solver vector.
+        x (ndarray): Solution vector.
+        k (int): Index of the parameter.
+        h (float): Step (units of x[k]).
+
+    Returns:
+        ndarray: Column of the Jacobian.
+    """
+    up, down = np.array(x, float), np.array(x, float)
+    up[k] += h
+    down[k] -= h
+    return (resid(up) - resid(down)) / (2.0 * h)
+
+
 def fit_global(
     t,
     y,
@@ -323,6 +347,16 @@ def fit_global(
         sol = least_squares(resid, x0, method="lm", x_scale="jac")
     deficient = _check_solution(sol, "fit_global")
     dof = len(t) - nui.npar - len(x0)
+    if "M0" in fe:
+        # Replace the solver's M0 column (step ~1e-8 |M0|, tens of seconds) by a
+        # central difference with a step of M0_COV_STEP_CYCLES. The solution is
+        # not changed; only the covariance.
+        k = names.index("M0")
+        h = M0_COV_STEP_CYCLES * float(ephem0["P0"])
+        jac = np.array(sol.jac, float)
+        jac[:, k] = _m0_column(resid, np.asarray(sol.x, float), k, h)
+        sol = SimpleNamespace(jac=jac, cost=sol.cost, x=sol.x, fun=sol.fun,
+                              success=sol.success, nfev=sol.nfev)
     cov, chi2, rchi2 = _cov(sol, dof, rescale)
     p, e = unpack(sol.x)
     err = dict(zip(names, np.sqrt(np.diag(cov))))

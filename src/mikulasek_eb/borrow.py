@@ -13,15 +13,25 @@ Groups:
     ``zero_phase``  M0, the epoch of the primary minimum.
     ``period``      P0.
 
+``shift_per_interval`` applies ``fit_borrowed`` to each of several intervals (for example
+TESS sectors) and returns one time of minimum per interval: one shift of the whole
+template, Mikulasek (2015) Eq. 9 with one interval per sector.
+
 Borrowed values are fixed, not "soft starts": the fit is linear-baseline plus the free
 groups only. Parameter errors are reported for the free parameters only.
+
+When the plan frees neither ``shape`` nor ``widths``, the eclipse shape is the reference's,
+which was judged on its own data. The status of the borrowed fit is then decided without
+the shape limits and the core point count (``validity.assess_fit(frozen_shape=True)``):
+they are listed in ``status_warnings``. This lets a template from a short cadence be
+applied to a long cadence whose exposure is wider than the narrowest eclipse.
 """
 
 from __future__ import annotations
 
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -32,7 +42,7 @@ from .exposure import suggest_nsub
 from .fitting import fit_global
 from .model import PROFILES, EBModel
 from .solution import ModelSolution, package_version, plain
-from .helpers import out_of_eclipse_phase_mask
+from .helpers import absolute_jd_to_mjd, mjd_to_jd, out_of_eclipse_phase_mask
 from .tuning import residuals
 from .validity import amplitude_scale, assess_fit, shape_bounds
 
@@ -264,7 +274,16 @@ def fit_borrowed(
     )
     stats.update(
         assess_fit(
-            t, y, s, period, model, r, seg=seg, order=order, scale=amp_scale
+            t,
+            y,
+            s,
+            period,
+            model,
+            r,
+            seg=seg,
+            order=order,
+            scale=amp_scale,
+            frozen_shape=not ({"shape", "widths"} & set(plan.free)),
         ).to_stats()
     )
     solution = ModelSolution(
@@ -291,3 +310,219 @@ def fit_borrowed(
         len(t_mjd),
     )
     return FitOutput(solution, t, y, s, None)
+
+
+@dataclass
+class IntervalShift:
+    """One whole-template shift of one interval (``shift_per_interval``).
+
+    Attributes:
+        label (str): Name of the interval.
+        E (int): Primary cycle number from T0 of the reference input, nearest to the
+            middle of the interval; ``T`` is the primary of that cycle.
+        T_jd (float): Fitted time of that primary (absolute JD): the fitted M0.
+        sigma_days (float): Formal error of T (days).
+        oc_days (float): T minus (T0 + E * P), with T0 and P of the reference input.
+        status (str): Status of the interval fit; T is quotable only when ``ok``.
+        status_reasons (list): Why it is not ``ok``.
+        status_warnings (list): Warnings of the interval fit.
+        rms_mag (float): Residual rms of the interval fit.
+        n_points (int): Points used (after the out-of-eclipse clip).
+        sigma_emp_days (float): Empirical error: standard deviation of the chunk times
+            about their mean divided by the square root of their number; NaN with
+            fewer than 3 ``ok`` chunks or when chunks are off.
+        n_chunks (int): Chunks with status ``ok`` used for ``sigma_emp_days``.
+        chunks (list): Per chunk: ``t_mid_mjd``, ``oc_days``, ``sigma_days``, ``n``,
+            ``status``.
+        solution (ModelSolution): The interval fit.
+    """
+
+    label: str
+    E: int
+    T_jd: float
+    sigma_days: float
+    oc_days: float
+    status: str
+    status_reasons: list
+    status_warnings: list
+    rms_mag: float
+    n_points: int
+    sigma_emp_days: float
+    n_chunks: int
+    chunks: list = field(default_factory=list)
+    solution: ModelSolution | None = None
+
+    def row(self) -> dict:
+        """Plain-data form without the solution and the chunks (one table row).
+
+        Returns:
+            dict: Scalars, times in JD and errors in seconds.
+        """
+        return dict(
+            label=self.label,
+            E=self.E,
+            T_jd=self.T_jd,
+            oc_s=self.oc_days * 86400.0,
+            sigma_s=self.sigma_days * 86400.0,
+            sigma_emp_s=self.sigma_emp_days * 86400.0,
+            n_chunks=self.n_chunks,
+            status=self.status,
+            status_reasons="; ".join(map(str, self.status_reasons)),
+            rms_mmag=1e3 * self.rms_mag,
+            n_points=self.n_points,
+        )
+
+
+def _interval_fit(t, y, s, reference, data, plan, data_id):
+    """``fit_borrowed`` with M0 started at the primary nearest to the middle of ``t``.
+
+    Returns:
+        tuple: (FitOutput, E, T_jd, sigma_days, oc_days).
+    """
+    prov = reference.provenance
+    period = float(prov["period_input_days"])
+    t0_mjd = float(absolute_jd_to_mjd(prov["epoch_jd"]))
+    E = int(round((float(np.mean(t)) - t0_mjd) / period))
+    ref = replace(
+        reference,
+        ephemeris=dict(reference.ephem, M0=t0_mjd + E * period, P0=period, Pdot=0.0),
+    )
+    out = fit_borrowed(t, y, s, ref, data, plan, data_id=data_id)
+    sol = out.solution
+    m0 = float(sol.ephem["M0"])
+    # the fitted M0 may have moved by whole cycles only if the start was far off
+    E = int(round((m0 - t0_mjd) / period))
+    return (
+        out,
+        E,
+        float(mjd_to_jd(m0)),
+        float(sol.errors["M0"]),
+        m0 - (t0_mjd + E * period),
+    )
+
+
+def _chunk_index(t, chunk_days, gap_days, min_points):
+    """Index arrays of pieces of ``chunk_days``, also split at gaps longer than ``gap_days``."""
+    piece = np.floor((t - t[0]) / chunk_days).astype(int)
+    if gap_days is not None:
+        piece = piece * 100000 + np.cumsum(np.r_[0, np.diff(t) > gap_days])
+    out = []
+    for k in np.unique(piece):
+        idx = np.flatnonzero(piece == k)
+        if len(idx) >= min_points:
+            out.append(idx)
+    return out
+
+
+def shift_per_interval(
+    t_mjd,
+    mag,
+    sig,
+    reference: ModelSolution,
+    data: DataSetup,
+    intervals=None,
+    plan: ParameterPlan | None = None,
+    *,
+    chunk_days: float | None = 1.0,
+    min_chunk_points: int = 30,
+) -> list[IntervalShift]:
+    """One time of minimum per interval: one shift of the whole borrowed template.
+
+    For each interval the reference template is fitted with ``fit_borrowed`` (default
+    plan: amplitudes and M0; ``zero_phase`` must be in the plan). M0 starts at the
+    primary nearest to the middle of the interval, so the fitted M0 is the primary
+    time of that cycle. The period is the input period of the reference
+    (``provenance["period_input_days"]``, the numbering ephemeris), not the period
+    fitted to the reference light curve, and Pdot is 0; the period is fitted only if
+    the plan frees it. This is Mikulasek (2015) Eq. 9 with one interval per sector. The status of each
+    interval fit is judged as for any borrowed fit (``frozen_shape`` when the shape is
+    not in the plan).
+
+    The empirical error cuts the interval into pieces of ``chunk_days`` (split also at
+    gaps longer than ``data.gap_split_days``) and fits each with the same plan. The
+    standard deviation of the ``ok`` chunk times divided by the square root of their
+    number is ``sigma_emp_days``; compare it with the formal error: much larger means
+    correlated noise or a varying shape within the interval.
+
+    Args:
+        t_mjd (ndarray): Times (MJD), strictly increasing.
+        mag (ndarray): Magnitudes.
+        sig (ndarray): Magnitude errors.
+        reference (ModelSolution): Template (status ``ok``) and T0/P numbering.
+        data (DataSetup): Baseline, gaps and exposure of this light curve.
+        intervals (dict | None): ``{label: (start_mjd, end_mjd)}``; None makes one
+            interval of all points, labelled ``"all"``.
+        plan (ParameterPlan | None): Groups to fit; default amplitudes and zero phase.
+        chunk_days (float | None): Chunk length for the empirical error; None skips it.
+        min_chunk_points (int): Fewest points in a chunk.
+
+    Returns:
+        list[IntervalShift]: One entry per interval with points, in the order given.
+
+    Raises:
+        ConfigError: If the plan does not free ``zero_phase``, or the reference is not ok.
+        InvalidLightCurve: If an interval holds too few points for the plan.
+    """
+    plan = (plan or ParameterPlan()).validate()
+    if "zero_phase" not in plan.free:
+        raise ConfigError("shift_per_interval needs 'zero_phase' in the plan.")
+    if reference.stats.get("status") != "ok":
+        raise ConfigError(
+            f"The reference status is {reference.stats.get('status')!r}; it must be 'ok'."
+        )
+    t, y, s = (np.asarray(a, dtype=float) for a in (t_mjd, mag, sig))
+    if intervals is None:
+        intervals = {"all": (float(t[0]), float(t[-1]))}
+    out = []
+    for label, (lo, hi) in intervals.items():
+        sel = (t >= lo) & (t <= hi)
+        if not sel.any():
+            logger.warning("interval %s has no points", label)
+            continue
+        ti, yi, si = t[sel], y[sel], s[sel]
+        fit, E, T_jd, sigma, oc = _interval_fit(ti, yi, si, reference, data, plan, str(label))
+        sol = fit.solution
+        chunks = []
+        if chunk_days is not None:
+            for idx in _chunk_index(ti, chunk_days, data.gap_split_days, min_chunk_points):
+                try:
+                    cf, _, _, cs, coc = _interval_fit(
+                        ti[idx], yi[idx], si[idx], reference, data, plan, f"{label} chunk"
+                    )
+                except (InvalidLightCurve, ConfigError) as exc:
+                    logger.info("interval %s chunk skipped: %s", label, exc)
+                    continue
+                chunks.append(
+                    dict(
+                        t_mid_mjd=float(ti[idx].mean()),
+                        oc_days=coc,
+                        sigma_days=cs,
+                        n=int(len(idx)),
+                        status=cf.solution.stats["status"],
+                    )
+                )
+        good = np.array([c["oc_days"] for c in chunks if c["status"] == "ok"])
+        emp = float(np.std(good, ddof=1) / np.sqrt(len(good))) if len(good) >= 3 else np.nan
+        out.append(
+            IntervalShift(
+                label=str(label),
+                E=E,
+                T_jd=T_jd,
+                sigma_days=sigma,
+                oc_days=oc,
+                status=sol.stats["status"],
+                status_reasons=list(sol.stats.get("status_reasons") or []),
+                status_warnings=list(sol.stats.get("status_warnings") or []),
+                rms_mag=float(sol.stats["rms_mag"]),
+                n_points=int(sol.stats["n_points"]),
+                sigma_emp_days=emp,
+                n_chunks=int(len(good)),
+                chunks=chunks,
+                solution=sol,
+            )
+        )
+        logger.info(
+            "interval %s: E=%d O-C=%+.1f s sigma=%.1f s emp=%.1f s (%d chunks) status %s",
+            label, E, oc * 86400, sigma * 86400, emp * 86400, len(good), sol.stats["status"],
+        )
+    return out

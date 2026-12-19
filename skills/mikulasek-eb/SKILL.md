@@ -137,7 +137,7 @@ Points per FWHM = FWHM_days / cadence, with FWHM_days ≈ (FWHM in phase) × P.
 
 Default point rule of `time` / `TimingRecipe`: at least **4 points** in the window and **2 on each side of the centre**. That is the floor for a template shift (the shift plus a straight baseline). The old floor of 10 was a round number, not a requirement of the method. The wall test (3 points on each steep side, 90 to 10 percent of depth) is **not** a refusal: each timed minimum has `walls_ok` (True/False). Set `require_contact_walls=True` only if the researcher asks to drop those events.
 
-Whole-cycle timing is a separate method, `time_cycles(...)`: one shift of the whole template per orbital cycle (primary, secondary and harmonics move together). Default: 4 points, 2 on each side of the cycle centre. Offer it alongside window timing; do not replace one with the other. On detached and semi-detached stars this is often *worse* than a local eclipse window: most points are continuum (no timing information, but they vote in the least squares with the linear baseline), and the two eclipses are forced to share one shift. On contact stars the whole cycle carries shape, so the method can match or beat a window. After `time_cycles`, offer the cycle pictures (below); do not draw them unasked.
+Whole-cycle timing is a separate method, `time_cycles(...)`: one shift of the whole template per orbital cycle (primary, secondary and harmonics move together). Default: 4 points, 2 on each side of the cycle centre. Offer it alongside window timing; do not replace one with the other. On detached and semi-detached stars this is often *worse* than a local eclipse window: most points are continuum (no timing information, but they vote in the least squares with the linear baseline), and the two eclipses are forced to share one shift. On contact stars the whole cycle carries shape, so the method can match or beat a window. After `time_cycles`, offer the cycle pictures (below); do not draw them unasked. `cycles["E"]` counts cycles from T0, as `time` does; `cycles["E_m0"]` is the same cycle counted from the solution's M0.
 
 Two modes of window timing (same function, the half-width differs):
 - **whole phase** (half-width `window=0.25`): template fixed, shift + baseline per eclipse; most precise for stable shape.
@@ -156,6 +156,15 @@ Working hypothesis, preliminary and tested only on two synthetic stars:
 - Do not change the window silently between sectors or cadences of one star. The idea to test is one window **in phase units** for all data of one kind of minimum of one star. This is a hypothesis; say so when you report it.
 
 Then, whichever window you used: `fit_ephemeris(T, sigma, E, deg)` with deg=1 (linear) or 2 (quadratic); inspect O–C for structure (genuine O–C variation, e.g. a light-time effect, inflates scatter; that is not a failure of the method). Primary and secondary timings may be systematically offset (asymmetry, spots, light-travel delay in unequal-mass close binaries): report them separately and the offset. **Understand the scatter** with `oc_diagnostics(v)`: it reports primary/secondary O–C rms, the extra scatter beyond the formal σ (`sigma_extra`), the secondary−primary offset ± s.e., the correlation of each primary with the next secondary and the lag-1 autocorrelation. Interpretation (heuristics): O–C rms ≫ formal σ and std(z) ≫ 1 with a good template means correlated noise (spots, SAP systematics) that the single-event fit cannot see; a negative primary–secondary correlation points to starspots (anticorrelated shifts have been reported for Kepler EBs), so average neighbouring primary+secondary O–C or treat it as a systematic; a positive correlation or positive lag-1 points to common-mode trends (systematics, real period variation). In that case quote the EMPIRICAL uncertainty (≈ O–C rms, or formal σ ⊕ `sigma_extra`), not the formal σ. A better template does not automatically give better timings: in AA And the two-component template flattened the primary (ripple ±12 → ±1.4 mmag) but timings from the single and two-component templates differed by only 1 s rms against 16 s O–C scatter, so the scatter is not a shape problem there. Compare the two timing sets (acceptance check 4 of section 4b) and say honestly which of the two improvements (shape vs timing) was achieved.
+
+### One time per interval (sector): `borrow.shift_per_interval`
+
+When the researcher wants one O–C point per sector (or per night, per season), or when the cadences of the data sets differ so much that per-eclipse timing is not possible in all of them, use `shift_per_interval(t_mjd, mag, sig, reference, data, intervals={label: (start, end)}, plan=ParameterPlan(("amplitudes", "zero_phase")))`. One shift of the whole borrowed template per interval (Mikulášek 2015, Eq. 9 with one interval per sector). Rules:
+- Take the reference template from the best-sampled data set and keep it for all intervals. Give each interval its own `DataSetup` with its own exposure, so a long cadence is fitted with the exposure integrated. When only amplitudes and M0 are free, the shape limits of the reference are not re-judged on the long cadence (they become `status_warnings`, see "Reading the fit status").
+- Free the amplitudes (dilution differs between sectors and apertures). Do not free the shape.
+- Quote max(`sigma_days`, `sigma_emp_days`): the empirical error comes from ~1 d chunks of the same interval. If it is much larger than the formal error, the noise is correlated or the shape changes within the interval; say so.
+- Try a second template (another sector) and, if possible, a fit restricted to points near the eclipses. Report the spread as a systematic. The whole-template shift uses the out-of-eclipse variation too (harmonics, O'Connell); with an asymmetric or spotted minimum the eclipse-only and whole-cycle times can differ by much more than the formal error. Check `plotting.plot_binned_residuals(...)`: a non-zero `asymmetry_mmag` means the bottom-finding methods (GP, polynomial) and this template will disagree.
+- Draw the result with `plotting.plot_oc(E, T_jd, sigma_days, P, T0, labels=..., fit_deg=1)`.
 
 ### Advanced: the `window_scan` diagnostic (optional — ask before running)
 
@@ -177,6 +186,10 @@ The per-eclipse timings (`time`, `virtual_minima`) are measured in separate wind
 - Pass the same arrays and the same `solution` as to `time`. The functions raise `ValueError` if `timing` belongs to another solution.
 - Limits: an eclipse removed by the outlier cut (`clip_outliers=True`) is in neither list and is not drawn. Use `clip_outliers=False` to see every window.
 - Use these pictures when comparing with another method (for example the local fits of MAVKA): the same eclipses, side by side.
+
+### Figures: package functions and style
+
+Draw with the package functions; do not write a custom replacement for a figure the package has. Fit: `plotting.plot_global_fit`, `plotting.plot_instrumental_trend`. Features: `selection.plotting.plot_features`. Timing: the pictures above, `plotting.plot_oc`, `plotting.plot_binned_residuals`. Cleaning (TESS): `mikulasek_eb_tess.plotting.plot_folded_outliers`. These take `style="paper"` (the default, 9 pt, for a report or a paper) or `style="slides"` (large type for a presentation). Use `"paper"` unless the researcher asks for slides.
 
 ## 7. Acceptance and stop rules
 
@@ -215,7 +228,7 @@ Rules:
 - `describe_lightcurve(features)` is an optional helper, not part of the required workflow: it turns an already-measured `Features` record into one short, hedged, plain-language paragraph (contact/detached/semi-detached look, flat or continuously-varying baseline, O'Connell effect, eccentricity and period-doubling hints, a low-resolution caveat when relevant). Use it to give the researcher a quick, informal read of a light curve in conversation, alongside the numbers, not instead of them — it measures nothing new and nothing downstream reads its output back. Never use its wording in place of `review_features`'s flags or the fitted/selected model when reporting results.
 - The measurement choices are a `FeatureSettings`. The core has no defaults. For TESS use `mikulasek_eb_tess.extract_features`, which fills in the calibrated values and the TESS exposure rule.
 - The meaning of every feature and the thresholds are in `docs/feature_spec.md`.
-- The `Features` object does not carry the folded curve itself. A figure of the folded light curve with the measurements drawn on it is not available yet.
+- The `Features` object does not carry the folded curve itself. Draw the folded light curve with the measurements on it with `mikulasek_eb.selection.plotting.plot_features(features, t_mjd, mag, rules=..., save_path=..., style="paper")` (for TESS `mikulasek_eb_tess.plotting.plot_features`, which passes the calibrated rules). A feature that was not measured is not drawn; the figure and the returned `missing` list it with its note. Do not import a features figure from another repository.
 
 ### Reading the fit status
 
@@ -226,6 +239,8 @@ Rules:
 | `ok` | No check failed. The template is numerically sound. It is not a statement that the fit is good: read `status_warnings` (rms/noise above 1.5, rank-deficient Jacobian, curvature outside -0.6 to 0.3) | Compare, plot, time |
 | `bound-active` | A profile copy has Gamma outside 0.3 to 30, a depth above twice the robust range of the data, or a full width above half a cycle or below half the exposure. The numbers describe a numerical artefact, even if the curve looks like the star | Do not time it and do not quote its parameters. Free fewer terms, or let the selection try other candidates (below) |
 | `unresolved` | The checks could not confirm the template: it misses the data in an eclipse core, the exposure integral has not converged, or a core has too few points | Look at the fold in the eclipses. Do not time it |
+
+A borrowed fit whose plan frees neither `shape` nor `widths` (`fit_borrowed`, `shift_per_interval`) keeps the reference shape, which was judged on its own data. Its status is decided without the shape limits (Gamma, width against the cycle and against half the exposure) and without the core point count; those appear in `status_warnings` as "shape frozen from the reference". Mention them in the report. The depth limits, the core-miss test and the exposure-integral test still decide the status.
 
 `time` raises `UnreliableSolution` for anything but `ok`. A low rms on the samples proves nothing: a spike narrower than the exposure falls between the points. The history and the numbers are in `docs/runaway_fits.md`.
 

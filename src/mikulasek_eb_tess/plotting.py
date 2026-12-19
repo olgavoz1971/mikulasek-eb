@@ -83,3 +83,29 @@ def plot_folded_outliers(
     fig.savefig(save_path, dpi=120, bbox_inches="tight")
     plt.close(fig)
     return save_path
+
+
+def plot_features(features, t_mjd, mag, *, title=None, save_path=None, style="paper"):
+    """Folded light curve with the features drawn, with the calibrated TESS rules.
+
+    Same as ``mikulasek_eb.selection.plotting.plot_features`` with ``rules=RULES``, so
+    the O'Connell line says whether the term would be switched on.
+
+    Args:
+        features (Features): From ``mikulasek_eb_tess.extract_features``.
+        t_mjd (ndarray): Times (MJD) used for the features.
+        mag (ndarray): Magnitudes used for the features.
+        title (str | None): Figure title.
+        save_path (str | Path | None): File to write.
+        style (str | PlotStyle): ``"paper"`` (default) or ``"slides"``.
+
+    Returns:
+        tuple: ``(fig, missing)`` as the core function returns them.
+    """
+    from mikulasek_eb.selection.plotting import plot_features as _plot
+
+    from .rules import RULES
+
+    return _plot(
+        features, t_mjd, mag, rules=RULES, title=title, save_path=save_path, style=style
+    )
