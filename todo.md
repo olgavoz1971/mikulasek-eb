@@ -232,3 +232,8 @@ Branch `review-suggestions-linear23795703`. Found while reviewing per-sector O-C
 - New: `borrow.shift_per_interval` (one shift per interval with a chunk-based empirical error), `plotstyle` (paper/slides), `style=` on `plot_global_fit` (default now paper; slides = old 20 pt) and `plot_instrumental_trend`, `plotting.plot_oc`, `plotting.plot_binned_residuals`, `selection.plotting.plot_features` (moved from mikulasek_experiment, draws what was measured instead of raising) and its TESS wrapper.
 - Skills: features figure, figure style, per-interval timing, frozen-shape status.
 - Open: `plot_timing_overview` and the per-eclipse pictures have no `style` yet.
+
+## Timing windows (2026-12-19, LINEAR 23795703)
+
+- Skill section 6 now states: one window per star in phase units, the cadence floor (points per window), and the failure of the descriptor window on harmonic-dominated minima. Details in `docs/timing_windows.md`.
+- **Proposed, not implemented:** `window_half_widths` also reports the timing information that each window keeps, I(h)/I(0.25) of the full template after removing the baseline. Below about 0.5, warn and recommend h at 90 % of the information, capped at 0.25. Checked on S75 of LINEAR: the predicted sigma ratio was 1.48, the measured 1.52. The threshold still needs synthetic stars with a known ellipsoidal amplitude. Prototype: `Shugarov/Tarasenkov/Alert/Mikulasek/review_claude/s10b_info_window.py`.
