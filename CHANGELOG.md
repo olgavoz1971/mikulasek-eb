@@ -1,0 +1,61 @@
+# Changelog
+
+## 0.2.0 (2026-12-19)
+
+Found while reviewing the per-sector O-C timing of LINEAR 23795703 (TESS FFI, 200, 600 and
+1800 s cadences). Pull request #1.
+
+### Changed results: recompute affected numbers
+
+- **σ(M0) from `fit_global` was up to ~60 times too large** when M0 is an absolute MJD. The
+  solver's finite-difference step is relative to |M0|, about 80 s on a TESS sector. The covariance
+  now uses a central-difference M0 column with a step of 1e-5 cycle (`M0_COV_STEP_CYCLES`). The
+  fitted solution is unchanged; only the errors change. Errors of fits with M0 free that were made
+  with 0.1.0 should be recomputed: per-sector shifts, `fit_borrowed`, `time_cycles`.
+- **`time_cycles`: `cycles["E"]` and the rejected events now count cycles from T0**, as `time`
+  does. The old numbering, from the solution's M0, is kept as `E_m0`. Scripts that relied on the
+  old `E` should use `E_m0`.
+
+### Fixed
+
+- Borrowed fits with a frozen shape: `fit_borrowed` with neither `shape` nor `widths` free calls
+  `assess_fit(frozen_shape=True)`. Shape limits and the core point count are then warnings, not
+  reasons. The depth bound, the core-miss test and the exposure-integral test still decide the
+  status.
+
+### Added
+
+- `borrow.shift_per_interval`: one whole-template shift per interval (for example a TESS sector),
+  with a formal error and an empirical error from about 1-day chunks.
+- `plotstyle`: `PlotStyle`, `PAPER`, `SLIDES`, `get_style`. A `style=` argument
+  (`"paper"` / `"slides"`) on `plot_global_fit` and `plot_instrumental_trend`. The default is now
+  `"paper"`; `"slides"` reproduces the earlier 20 pt look.
+- `plotting.plot_oc`: an O-C diagram with optional sector labels and a fitted ephemeris.
+- `plotting.plot_binned_residuals`: binned residuals around both eclipses, with the
+  egress - ingress asymmetry.
+- `selection.plotting.plot_features`, moved from mikulasek_experiment. It draws the measured
+  features and lists the missing ones instead of failing. The TESS wrapper is
+  `mikulasek_eb_tess.plotting.plot_features`.
+
+### Docs
+
+- `docs/solver_convergence.md`: the LM stop test is loose when M0 is an absolute MJD. A statistical
+  stop is decided but not implemented: `dchi2_stop = 0.1`; at the evaluation budget the fit gets a
+  status that is not ok; a budget hit never discards a whole sector.
+- `docs/timing_windows.md` and skill section 6: one timing window per star, in phase units, and the
+  cadence floor. The descriptor window fails on harmonic-dominated minima. A proposed, not
+  implemented, check of the timing information that a window keeps.
+- Skill sections:
+  - plot styles and the new figure functions;
+  - one time per interval;
+  - TESS sectors with different cadences.
+- `references/api.md`, `AGENTS.md`, `todo.md` updated.
+
+### Tests
+
+- 15 new tests: `tests/core/test_review_fixes.py`, `tests/core/test_plot_styles.py` and
+  `tests/tess/test_plot_features.py`. Full suite: 213 passed.
+
+## 0.1.0
+
+First version. No changelog was kept before 0.2.0; see the git history.

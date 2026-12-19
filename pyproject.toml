@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mikulasek-eb"
-version = "0.1.0"
+version = "0.2.0"
 description = "Phenomenological eclipsing-binary light-curve model and eclipse timing (independent implementation of Mikulasek 2015, A&A 584, A8)"
 requires-python = ">=3.10"
 license = "MIT"
