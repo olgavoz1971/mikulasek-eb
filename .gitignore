@@ -2,8 +2,10 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 .venv/
-# Publisher PDF: keep a local copy, do not redistribute
+# Publisher PDF and other copies of the paper: keep local copies, do not redistribute
 *.pdf
+docs/aa25244-14.md
+docs/arXiv-*.tar.gz
 *~
 *.csv
 results/synthetic_scoring/spot_degraded/fits/120

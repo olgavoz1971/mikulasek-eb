@@ -1,7 +1,7 @@
 # Mikulasek EB package: work plan and progress
 
 Scope: everything lives under the repository root. Nothing outside this folder is edited.
-Reference: Mikulasek (2015), A&A 584, A8 (`docs/aa25244-14.pdf`); implementation notes in `docs/mikulasek_implementation_notes.md`.
+Reference: Mikulasek (2015), A&A 584, A8, doi:10.1051/0004-6361/201425244, arXiv:1508.04827 (local copies in `docs/` are not tracked: copyright); implementation notes in `docs/mikulasek_implementation_notes.md`.
 
 ## Goals
 
