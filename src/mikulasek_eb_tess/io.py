@@ -47,9 +47,11 @@ def _magnitudes(volc, flux: str | None, flux_err: str | None):
         tuple: Magnitude quantity and magnitude-error quantity.
 
     Raises:
-        PhotCalError: If PhotCal cannot convert the flux.
-        ValueError: If the columns are missing or ambiguous, or if only one of
-            ``flux`` and ``flux_err`` was given.
+        PhotCalError: If PhotCal cannot convert the flux, or the flux column has no
+            calibration.
+        ValueError: If the columns are missing or ambiguous, if only one of
+            ``flux`` and ``flux_err`` was given, or if the flux column has several
+            calibrations (nothing is chosen between them).
     """
     if (flux is None) != (flux_err is None):
         raise ValueError("Pass flux and flux_err together, or neither.")
@@ -65,7 +67,10 @@ def _magnitudes(volc, flux: str | None, flux_err: str | None):
         problems = volc.conversion_problems(flux)
         if problems:
             raise PhotCalError(problems)
-        photcal = volc.photdms[flux].photcal
+        photdm = volc.calibration_of(flux)
+        if photdm is None or photdm.photcal is None:
+            raise PhotCalError([f"Column {flux!r} has no PhotCal calibration."])
+        photcal = photdm.photcal
         mag_col = volc.add_mag_column_from_flux(flux)
         return volc.table[mag_col], photcal.flux_err_to_mag_err(
             volc.table[flux], volc.table[flux_err]

@@ -34,7 +34,12 @@ def fix(path: Path) -> Path:
         ValueError: If the declared calibration is not the expected QLP one.
     """
     volc = read_lightcurve(path, filename=path.name)
-    hub = next(iter(volc.photdms.values()))
+    flux_columns = volc.get_flux_colnames()
+    if len(flux_columns) != 1:
+        raise ValueError(f"Need exactly one flux column, found {flux_columns!r}.")
+    hub = volc.calibration_of(flux_columns[0])
+    if hub is None or hub.photcal is None:
+        raise ValueError(f"Column {flux_columns[0]!r} has no calibration.")
     pc = hub.photcal
     if float(pc.zp_flux.value) != 1.0 or not pc.zp_flux.unit.is_equivalent(""):
         raise ValueError(f"Unexpected declared flux zero point {pc.zp_flux!r}")
