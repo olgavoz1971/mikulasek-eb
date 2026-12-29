@@ -11,7 +11,7 @@ Instructions for an agent working in this repository. The scientific method is n
 
 Do not guess a function signature, a parameter name or a default. Check `references/api.md` and the docstring in `src/`. If they disagree, the source wins. If the paper is unclear, say so. Do not invent a step the code does not have.
 
-You are in the clone of this repository. Leave it in the working directory. Install from here with `pip install ".[plot,tess]"`. Do not run `pip install git+https://github.com/olgavoz1971/mikulasek-eb`: that command keeps `src/` and discards this file, the skills, the examples and `data/`.
+You are in the clone of this repository. Leave it in the working directory. Install from here with `pip install -r requirements.txt`, then `pip install ".[plot,tess]"` (`volightcurve` is not on PyPI, so the first command is needed). Do not run `pip install git+https://github.com/olgavoz1971/mikulasek-eb`: that command keeps `src/` and discards this file, the skills, the examples and `data/`.
 
 ## Where the code lives
 

@@ -6,7 +6,8 @@ selection functions that use them, the folded-outlier and SAP-background cleanin
 checker of synthetic TESS-like files. The core
 ``mikulasek_eb`` does not import this package and does not need ``volightcurve``.
 
-Install the extra with ``pip install mikulasek-eb[tess]``.
+Install ``volightcurve`` first (``pip install -r requirements.txt``, it is not on PyPI), then
+the extra with ``pip install ".[tess]"``.
 """
 
 from mikulasek_eb.selection import (

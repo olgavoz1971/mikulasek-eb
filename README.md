@@ -12,7 +12,7 @@ If you were asked to install this package from GitHub, do these steps in order. 
 
 1. Clone `https://github.com/olgavoz1971/mikulasek-eb` into the working directory and leave the clone there. The clone is the documentation: `AGENTS.md`, `llms.txt`, `skills/`, `examples/`, `docs/` and `data/` stay on disk for the rest of the task.
 2. Read `AGENTS.md`, then `skills/mikulasek-eb/SKILL.md`. When the light curve is from TESS, also read `skills/mikulasek-eb-tess/SKILL.md`.
-3. From that clone run `pip install ".[plot,tess]"`.
+3. From that clone run `pip install -r requirements.txt`, then `pip install ".[plot,tess]"`. The first command installs `volightcurve`, which is not on PyPI; the second cannot find it alone.
 
 Do not run `pip install git+https://github.com/olgavoz1971/mikulasek-eb`. That command keeps `src/` and discards the documentation.
 
@@ -54,7 +54,8 @@ For another survey, write a small adapter that reads the data and builds a `Feat
 ## Install and test
 
 ```bash
-pip install -e ".[plot,tess,test]"   # tess extra needs the volightcurve package
+pip install -r requirements.txt        # first: volightcurve is not on PyPI
+pip install -e ".[plot,tess,test]"
 pytest
 ```
 

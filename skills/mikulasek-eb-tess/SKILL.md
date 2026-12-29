@@ -11,7 +11,7 @@ Worked examples that read the files shipped in `data/` are `examples/clean_folde
 
 ## 0. Install and scope
 
-- `pip install mikulasek-eb[tess]` pulls `volightcurve`. Without that extra the adapter does not import; the core still does.
+- The adapter needs `volightcurve` 0.2.0 or later, which is not on PyPI. From the clone run `pip install -r requirements.txt`, then `pip install ".[plot,tess]"`. Without `volightcurve` the adapter does not import; the core still does.
 - Calibrated for TESS cadences of 2, 10 and 30 minutes, with TESS noise and systematics. These numbers are our own heuristics, set on the test stars (`docs/feature_spec.md`). They are not validated beyond that.
 - For any other survey do not use this adapter's settings. Use `mikulasek_eb.selection` with settings that the user calibrates, as described in `mikulasek-eb`, section 7b.
 

@@ -16,6 +16,5 @@ pytest
 # TESS adapter (optional extra "tess").
 # Not on PyPI. Tracks the main branch; there is no commit pin yet. Needs volightcurve 0.2.0 or
 # later (a direct URL cannot carry a version bound; the extra in pyproject.toml does).
-# The [read] extra is required: the adapter calls read_lightcurve, and that
-# pulls the GAVO VOTable packages through volightcurve (from soft.g-vo.org).
-volightcurve[read] @ git+https://github.com/olgavoz1971/volightcurve.git
+# Install this file first: pip install ".[tess]" cannot find volightcurve on PyPI.
+volightcurve @ git+https://github.com/olgavoz1971/volightcurve.git

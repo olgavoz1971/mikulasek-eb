@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **volightcurve 0.2.0.** `mikulasek_eb_tess.io` read the flux calibration with
+  `volc.photdms[...]`, which no longer exists. It now uses `VOLightCurve.calibration_of`.
+  A flux column without a calibration raises `PhotCalError`; a column with several
+  calibrations raises `ValueError`, and nothing is chosen silently. The `tess` extra
+  asks for `volightcurve>=0.2.0`. `working_scripts/fix_qlp_zero_point_unit.py` was
+  repaired the same way. New test: `tests/tess/test_io_calibration.py`.
+- **Install.** `volightcurve` is not on PyPI, so `pip install ".[plot,tess]"` failed in a new
+  environment. README, `AGENTS.md` and the TESS skill now run
+  `pip install -r requirements.txt` first. `requirements.txt` no longer asks for the `[read]`
+  extra, which volightcurve 0.2.0 does not have.
+
 ## 0.2.0 (2026-12-19)
 
 Found while reviewing the per-sector O-C timing of LINEAR 23795703 (TESS FFI, 200, 600 and
