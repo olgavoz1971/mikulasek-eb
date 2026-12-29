@@ -328,5 +328,5 @@ The generator then repeated the degradation with a mixed trend: peak-to-peak 3 p
 - The full-width limit is judged after the fit. It is not a constraint inside either solver.
 - The amplitude-cosine cancellation on XY Boo is left as it is. Raising the amplitude cap, or bounding the cosines, was not chosen.
 - A linear inner solution for the amplitudes, the cosines and the baselines is postponed.
-- `min_wall` is still not a field of `TimingRecipe` (`todo.md`).
+- `min_wall` is still not a field of `TimingRecipe` (open item).
 - The 27-file status count made before the solver choice was settled is not the result of the present default.

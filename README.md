@@ -110,7 +110,7 @@ Change one calibrated value with `dataclasses.replace(mikulasek_eb_tess.FEATURES
 
 ## Status
 
-Early development. See `todo.md` for the plan and progress log.
+Early development. See `CHANGELOG.md` for released changes.
 
 ## Licence
 

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed
+
+- `todo.md`, the development log, is no longer tracked in git; it stays a local file
+  (listed in `.gitignore`). Released changes are recorded here.
+
 ### Fixed
 
 - **volightcurve 0.2.0.** `mikulasek_eb_tess.io` read the flux calibration with

@@ -40,4 +40,3 @@ Run from the repository root. Each script reads a light curve in `data/`.
 ## Not the interface
 
 - [working_scripts/](working_scripts/): Scripts the tests import, including the Table 1 comparison. Not a second API.
-- [todo.md](todo.md): Development log. Not a fitting procedure.
