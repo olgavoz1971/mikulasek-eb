@@ -40,6 +40,10 @@ TIMING_BASELINE_ORDER = 1
 MAX_SIGMA_FACTOR = 5.0
 MIN_POINTS_PER_EVENT = 4
 MIN_POINTS_EACH_SIDE = 2
+# Whole-cycle timing: smallest observed fraction of a cycle, and the longest gap (in
+# sampling steps) that still counts as observed. Our heuristics, not from the paper.
+MIN_CYCLE_COVERAGE = 0.95
+MAX_UNCOUNTED_GAP = 2.5
 # A timed minimum is unbalanced when the poorer side of the predicted centre
 # has fewer than this fraction of the richer side (min/max).
 BALANCE_RATIO = 1.0 / 3.0

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Changed results
+
+- **`time_cycles` rejects incomplete cycles.** A cycle with less than 95 percent of its phases
+  observed is rejected as `incomplete_cycle`. Cut cycles passed before, and their times could be
+  wrong by about 30 s with a quoted error of 4 s (synthetic detached star, P = 2.8 d, 120 s).
+  Times of the accepted cycles are unchanged. New argument `min_coverage` (0.95; 0 gives the old
+  behaviour) and new column `cycles["coverage"]`.
+
 ### Changed
 
 - `todo.md`, the development log, is no longer tracked in git; it stays a local file

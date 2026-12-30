@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .config import (
+    MAX_UNCOUNTED_GAP,
+    MIN_CYCLE_COVERAGE,
     MIN_POINTS_EACH_SIDE,
     MIN_POINTS_PER_EVENT,
     Config,
@@ -313,12 +315,14 @@ class CycleTimingOutput:
         cycles (dict): Arrays ``E`` (integer cycle counted from T0, the epoch of the
             input, as in ``time``), ``E_m0`` (the same cycle counted from the fitted M0),
             ``delta`` (days), ``T_primary`` and ``T_secondary`` (absolute JD),
-            ``sigma`` (days), ``n``, ``rchi2``.
+            ``sigma`` (days), ``n``, ``rchi2``, ``coverage`` (observed fraction of the
+            cycle, see ``cycle_coverage``).
         rejected (list): Cycles that could not be timed (E from T0, E_m0, reason, detail).
         min_points (int): Point floor used.
         min_each_side (int): Per-side floor used.
         order (int): Per-cycle baseline polynomial degree.
         solution_hash (str): Hash of the solution whose template was used.
+        min_coverage (float): Coverage limit used.
     """
 
     cycles: dict
@@ -327,6 +331,33 @@ class CycleTimingOutput:
     min_each_side: int
     order: int = 1
     solution_hash: str = field(default="")
+    min_coverage: float = MIN_CYCLE_COVERAGE
+
+
+def cycle_coverage(offset) -> float:
+    """Observed fraction of one cycle, measured from the gaps between its points.
+
+    A stretch without points counts as missing when it is longer than
+    ``MAX_UNCOUNTED_GAP`` sampling steps, so normal sampling and one missing point do not
+    lower the coverage. Each point stands for one step, half of it on either side. The
+    step is the median distance of the points of this cycle.
+
+    Args:
+        offset (ndarray): Phases of the points from the cycle centre (cycles), increasing,
+            within (-0.5, 0.5).
+
+    Returns:
+        float: Coverage from 0 to 1; 0 for fewer than two points.
+    """
+    offset = np.asarray(offset, dtype=float)
+    if len(offset) < 2:
+        return 0.0
+    steps = np.diff(offset)
+    step = float(np.median(steps))
+    missing = np.r_[
+        offset[0] + 0.5 - 0.5 * step, steps - step, 0.5 - offset[-1] - 0.5 * step
+    ]
+    return float(1.0 - np.sum(missing[missing > (MAX_UNCOUNTED_GAP - 1.0) * step]))
 
 
 def time_cycles(
@@ -337,6 +368,7 @@ def time_cycles(
     min_points: int = MIN_POINTS_PER_EVENT,
     min_each_side: int = MIN_POINTS_EACH_SIDE,
     order: int = 1,
+    min_coverage: float = MIN_CYCLE_COVERAGE,
 ) -> CycleTimingOutput:
     """Time every orbital cycle with one shift of the whole template.
 
@@ -344,6 +376,9 @@ def time_cycles(
     cycle ``n`` are those with phase in ``(n - 0.25, n + 0.75)``, so the primary and the
     secondary of that cycle share one shift. The default floor is 4 points with 2 on
     each side of the cycle centre.
+
+    A cycle cut by a gap or by the end of the data is rejected as ``incomplete_cycle``: the
+    straight baseline can then push the template sideways, and ``sigma`` does not show it.
 
     Args:
         t_mjd (ndarray): Times (MJD), strictly increasing.
@@ -353,6 +388,8 @@ def time_cycles(
         min_points (int): Fewest points in a cycle.
         min_each_side (int): Fewest points on each side of the cycle centre.
         order (int): Per-cycle baseline polynomial degree.
+        min_coverage (float): Smallest observed fraction of a cycle (``cycle_coverage``),
+            from 0 to 1; 0 switches the check off.
 
     Returns:
         CycleTimingOutput: One timed cycle is one shift, used for both eclipses.
@@ -360,7 +397,10 @@ def time_cycles(
     Raises:
         UnreliableSolution: If the solution status is not ``ok``.
         InvalidLightCurve: If the input is invalid.
+        ValueError: If ``min_coverage`` is outside 0 to 1.
     """
+    if not 0.0 <= min_coverage <= 1.0:
+        raise ValueError(f"min_coverage must be from 0 to 1, got {min_coverage}.")
     require_ok(solution.stats)
     prov = solution.provenance
     validate_lightcurve(t_mjd, mag, sig, prov["period_input_days"], prov["epoch_jd"])
@@ -395,6 +435,17 @@ def time_cycles(
         if n_before < min_each_side or n_after < min_each_side:
             rejected.append(
                 dict(E=e_from_t0(n), E_m0=float(n), reason="one_side_uncovered", detail=f"n={n_in}")
+            )
+            continue
+        coverage = cycle_coverage(offset[inside])
+        if coverage < min_coverage:
+            rejected.append(
+                dict(
+                    E=e_from_t0(n),
+                    E_m0=float(n),
+                    reason="incomplete_cycle",
+                    detail=f"coverage={coverage:.3f}",
+                )
             )
             continue
         try:
@@ -437,13 +488,15 @@ def time_cycles(
                 sigma=float(fit.sigma),
                 n=int(fit.n),
                 rchi2=float(fit.rchi2),
+                coverage=coverage,
             )
         )
     if not rows:
         cycles = {
             k: np.array([])
             for k in (
-                "E", "E_m0", "delta", "T_primary", "T_secondary", "sigma", "n", "rchi2"
+                "E", "E_m0", "delta", "T_primary", "T_secondary", "sigma", "n", "rchi2",
+                "coverage",
             )
         }
     else:
@@ -455,4 +508,5 @@ def time_cycles(
         min_each_side,
         order,
         solution.solution_hash(),
+        min_coverage,
     )
