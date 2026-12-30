@@ -10,6 +10,12 @@
   Times of the accepted cycles are unchanged. New argument `min_coverage` (0.95; 0 gives the old
   behaviour) and new column `cycles["coverage"]`.
 
+### Faster
+
+- The baselines are removed with an orthonormal basis that is calculated once per fit, not with a
+  new least-squares solution at every step. Residuals agree to rounding; fits
+  that stop at a slightly different point changed times of minima by up to 0.12 s in the tests.
+
 ### Changed
 
 - `todo.md`, the development log, is no longer tracked in git; it stays a local file

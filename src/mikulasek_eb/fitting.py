@@ -33,7 +33,7 @@ class _Nuisance:
             order (int): Polynomial degree per segment (reduced if a segment is too short).
         """
         seg = np.zeros(len(t), int) if seg is None else np.asarray(seg)
-        self.blocks, self.npar, self.norm = [], 0, []
+        self.blocks, self.npar, self.norm, self.bases = [], 0, [], []
         for s in np.unique(seg):
             idx = np.where(seg == s)[0]
             tt = t[idx]
@@ -44,6 +44,10 @@ class _Nuisance:
                 * w[idx, None]
             )
             self.blocks.append((idx, V))
+            # Orthonormal basis of the baselines, once per fit. The singular values drop
+            # a degenerate column with the same limit as numpy.linalg.lstsq.
+            U, sv, _ = np.linalg.svd(V, full_matrices=False)
+            self.bases.append(U[:, sv > np.finfo(float).eps * max(V.shape) * sv[0]])
             self.norm.append((tt.mean(), sd if sd > 0 else 1.0, V.shape[1] - 1))
             self.npar += V.shape[1]
 
@@ -88,9 +92,9 @@ class _Nuisance:
             ndarray: Weighted residuals orthogonal to the baselines.
         """
         out = rw.copy()
-        for idx, V in self.blocks:
-            c = np.linalg.lstsq(V, rw[idx], rcond=None)[0]
-            out[idx] = rw[idx] - V @ c
+        for (idx, _), basis in zip(self.blocks, self.bases):
+            part = rw[idx]
+            out[idx] = part - basis @ (basis.T @ part)
         return out
 
 
