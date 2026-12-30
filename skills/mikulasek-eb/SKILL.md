@@ -250,6 +250,7 @@ A borrowed fit whose plan frees neither `shape` nor `widths` (`fit_borrowed`, `s
 
 - The first fit is Levenberg-Marquardt with no bounds. The status is judged afterwards.
 - `select_model` refits a `bound-active` candidate once with the trust-region solver (`FitPolicy.retry_bound_active`, true). Depth, width and Gamma are then kept in boxes. The verdict of the second fit is the one compared. A failed retry keeps the bound-active result.
+- A Levenberg-Marquardt fit is stopped after `FitPolicy.max_evaluations` (2000) evaluations and raises `EvaluationLimitReached`. Most fits need 100 to 200. `retry_bound_active` also applies to a stopped fit. `result.fit_counts["stopped"]` counts them, in `select_model` and `tiered_search`: report it when it is not 0. If the researcher suspects that a good model was lost, set `max_evaluations=None` and repeat.
 - A candidate that raises `FitDidNotConverge` is not retried unless `select_model(..., retry_not_converged=True)` is passed. It is an experiment switch.
 - Do not start with the trust-region solver (`bounded_solver=True`) as a default. On XY Boo every candidate ended on the depth cap.
 - The retry costs a second full fit per `bound-active` candidate.

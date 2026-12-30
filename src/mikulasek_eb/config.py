@@ -40,6 +40,9 @@ TIMING_BASELINE_ORDER = 1
 MAX_SIGMA_FACTOR = 5.0
 MIN_POINTS_PER_EVENT = 4
 MIN_POINTS_EACH_SIDE = 2
+# Levenberg-Marquardt: evaluations of the model allowed in one global fit. Most fits need 100
+# to 200; the default limit of scipy is 100 n (n + 1). Our choice.
+MAX_EVALUATIONS = 2000
 # Whole-cycle timing: smallest observed fraction of a cycle, and the longest gap (in
 # sampling steps) that still counts as observed. Our heuristics, not from the paper.
 MIN_CYCLE_COVERAGE = 0.95
@@ -131,6 +134,12 @@ class FitPolicy:
             and Gamma2 in the separate-shape step, which keeps them if chi2
             drops by more than ``separate_shape_chi2_frac``. A flat bottom
             (total eclipse) needs C (Mikulasek et al. 2015, Sect. 4.1).
+        max_evaluations (int | None): A Levenberg-Marquardt fit stops as not converged
+            after about this many evaluations of the model (``EvaluationLimitReached``);
+            ``retry_bound_active`` applies to it. None is the limit of scipy,
+            100 n (n + 1) for n parameters. A stored policy without this key was used
+            with that limit: it is read as None, and None is not written, so its hash
+            does not change.
     """
 
     gamma_starts: tuple = (0.5, 1, 2, 4, 8)
@@ -152,6 +161,7 @@ class FitPolicy:
     bounded_solver: bool = False
     retry_bound_active: bool = True
     keep_curvature: bool = False
+    max_evaluations: int | None = MAX_EVALUATIONS
 
 
 @dataclass(frozen=True)
@@ -225,6 +235,7 @@ class FitConfig:
     bounded_solver: bool = False
     retry_bound_active: bool = True
     keep_curvature: bool = False
+    max_evaluations: int | None = MAX_EVALUATIONS
 
 
 def _layer_from_dict(cls, data: dict, layer: str):
@@ -338,6 +349,12 @@ class Config:
             raise ConfigError("retry_bound_active must be true or false.")
         if not isinstance(p.keep_curvature, bool):
             raise ConfigError("keep_curvature must be true or false.")
+        if p.max_evaluations is not None and (
+            isinstance(p.max_evaluations, bool)
+            or int(p.max_evaluations) != p.max_evaluations
+            or p.max_evaluations < 1
+        ):
+            raise ConfigError("max_evaluations must be a positive integer or None.")
         if p.keep_curvature and m.profile != 1:
             raise ConfigError("keep_curvature needs profile 1, the only one with C.")
         if p.two_comp_rel_err_scope not in ("all", "core"):
@@ -384,11 +401,14 @@ class Config:
             out = dataclasses.asdict(obj)
             return {k: (list(v) if isinstance(v, tuple) else v) for k, v in out.items()}
 
+        policy = plain(self.policy)
+        if policy["max_evaluations"] is None:
+            del policy["max_evaluations"]
         return dict(
             schema_version=self.schema_version,
             model=plain(self.model),
             data=plain(self.data),
-            policy=plain(self.policy),
+            policy=policy,
             timing=plain(self.timing),
             notes=self.notes,
         )
@@ -423,10 +443,13 @@ class Config:
         for required in ("model", "data"):
             if required not in data:
                 raise ConfigError(f"Missing required layer {required!r}.")
+        policy = data.get("policy", {})
+        if isinstance(policy, dict) and policy and "max_evaluations" not in policy:
+            policy = dict(policy, max_evaluations=None)
         cfg = cls(
             model=_layer_from_dict(ModelSpec, data["model"], "model"),
             data=_layer_from_dict(DataSetup, data["data"], "data"),
-            policy=_layer_from_dict(FitPolicy, data.get("policy", {}), "policy"),
+            policy=_layer_from_dict(FitPolicy, policy, "policy"),
             timing=_layer_from_dict(TimingRecipe, data.get("timing", {}), "timing"),
             notes=data.get("notes", ""),
             schema_version=data.get("schema_version", SCHEMA_VERSION),

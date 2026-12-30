@@ -244,6 +244,7 @@ def fit_borrowed(
             seg=gg,
             order=order,
             bounds=bounds,
+            max_evaluations=config.policy.max_evaluations,
         )
 
     amp_scale = amplitude_scale(y)

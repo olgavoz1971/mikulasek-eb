@@ -327,6 +327,7 @@ def run_staged_fit(
         seg=seg,
         order=order,
         bounds=bounds,
+        max_evaluations=config.max_evaluations,
     )
     report_fit("1 locate eclipses", r1, nf)
     notify("locate eclipses", 0.15)
@@ -345,6 +346,7 @@ def run_staged_fit(
         seg=seg,
         order=order,
         bounds=bounds,
+        max_evaluations=config.max_evaluations,
     )
     for g0, chi2, d1, g1, st in rows:
         logger.info("  G0=%s chi2=%s D1=%s G1=%s %s", g0, chi2, d1, g1, st)
@@ -365,6 +367,7 @@ def run_staged_fit(
         seg=seg,
         order=order,
         bounds=bounds,
+        max_evaluations=config.max_evaluations,
     )
     report_fit("3 add C1", r3, nf)
     notify("curvature C1", 0.5)
@@ -388,6 +391,7 @@ def run_staged_fit(
             seg=seg,
             order=order,
             bounds=bounds,
+            max_evaluations=config.max_evaluations,
         )
         report_fit("3b C1=C2=0", r, nf)
         free_shape = ["A1", "A2", "D1", "G1", "D2", "G2"] + hnames
@@ -407,6 +411,7 @@ def run_staged_fit(
         seg=seg,
         order=order,
         bounds=bounds,
+        max_evaluations=config.max_evaluations,
     )
     report_fit("4 separate eclipse shapes", r4, nf)
     notify("separate eclipse shapes", 0.6)
@@ -452,6 +457,7 @@ def run_staged_fit(
             seg=seg_clip,
             order=order,
             bounds=bounds,
+            max_evaluations=config.max_evaluations,
         )
         report_fit("5 after clip", r5, nf)
         notify("outlier clip", 0.7)
@@ -494,6 +500,7 @@ def run_staged_fit(
             order=order,
             eclipses=config.two_comp_eclipses,
             bounds=bounds,
+            max_evaluations=config.max_evaluations,
         )
         for wf, g2, chi2, rms_mmag, st in tc_rows:
             logger.info(
@@ -649,6 +656,7 @@ def run_staged_fit(
             seg=seg_work,
             order=order,
             bounds=bounds,
+            max_evaluations=config.max_evaluations,
         )
         report_fit("weighted eclipse shape (H and ephemeris frozen)", r_w, nf)
         res_w, th_w = residuals(

@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import SimpleNamespace
 
 import numpy as np
 
-from .errors import FitDidNotConverge  # noqa: F401
+from .errors import EvaluationLimitReached, FitDidNotConverge
 from scipy.optimize import least_squares
 
-from .model import phase
+from .model import EBModel, phase
+from .reuse import active_store, fit_key
 
 logger = logging.getLogger(__name__)
 
@@ -134,6 +135,22 @@ class FitResult:
         False  # True if the Jacobian is rank deficient (degenerate parameters)
     )
     nfev: int = 0
+
+    def copy(self):
+        """Independent copy; only the baseline bookkeeping ``nuis`` is shared.
+
+        Returns:
+            FitResult: Copy whose dictionaries and arrays can be changed safely.
+        """
+        return replace(
+            self,
+            p=dict(self.p),
+            ephem=dict(self.ephem),
+            err=dict(self.err),
+            names=list(self.names),
+            cov=self.cov.copy(),
+            resid=None if self.resid is None else self.resid.copy(),
+        )
 
 
 def _check_solution(sol, what):
@@ -280,12 +297,16 @@ def fit_global(
     order=0,
     rescale=True,
     bounds=None,
+    max_evaluations=None,
 ):
     """Simultaneous fit of template parameters and ephemeris to all data.
 
     Segments ``seg`` (for example night or orbit id) each get a polynomial baseline of
     degree ``order``. With ``rescale=True`` the covariance is multiplied by the reduced
     chi-square (paper, Sect. 5.2: weights from residual scatter).
+
+    Inside ``reuse.share_fits()`` a call that repeats an earlier one exactly returns a copy
+    of the earlier result.
 
     Args:
         t (ndarray): Times (days).
@@ -304,6 +325,53 @@ def fit_global(
             trust-region solver is used, and widths ``D*`` and Gammas ``G*`` that have a
             bound are fitted as logarithms; errors and covariance are returned for the
             natural parameters. A start outside its bounds is moved onto the nearest bound.
+        max_evaluations (int or None): Levenberg-Marquardt stops as not converged after
+            about this many evaluations of the model; None uses the limit of scipy,
+            100 n (n + 1) for n parameters. Not used with bounds.
+
+    Returns:
+        FitResult: Fitted parameters, errors and diagnostics.
+
+    Raises:
+        EvaluationLimitReached: If the fit was stopped at ``max_evaluations``.
+        FitDidNotConverge: If the solver does not converge for another reason.
+    """
+    t, y, sigma = (np.asarray(a, float) for a in (t, y, sigma))
+    args = (
+        t, y, sigma, model, p0, list(free), ephem0, list(free_ephem), seg, order, rescale,
+        bounds, max_evaluations,
+    )
+    store = active_store()
+    if store is None:
+        return _fit_global(*args)
+    store.calls += 1
+    if type(model) is not EBModel:
+        return _fit_global(*args)
+    key = fit_key(
+        (t, y, sigma, seg),
+        model,
+        (p0, ephem0, bounds),
+        (list(free), list(free_ephem), order, rescale, max_evaluations),
+    )
+    if key in store.results:
+        store.reused += 1
+    else:
+        try:
+            store.results[key] = _fit_global(*args)
+        except FitDidNotConverge as exc:
+            store.results[key] = exc
+            raise
+    found = store.results[key]
+    if isinstance(found, FitDidNotConverge):
+        raise type(found)(str(found))
+    return found.copy()
+
+
+def _fit_global(
+    t, y, sigma, model, p0, free, ephem0, free_ephem, seg, order, rescale, bounds,
+    max_evaluations,
+):
+    """Do the fit described in ``fit_global``; same arguments, all given.
 
     Returns:
         FitResult: Fitted parameters, errors and diagnostics.
@@ -311,7 +379,6 @@ def fit_global(
     Raises:
         FitDidNotConverge: If the solver does not converge.
     """
-    t, y, sigma = (np.asarray(a, float) for a in (t, y, sigma))
     w = 1.0 / sigma
     nui = _Nuisance(t, w, seg, order)
     free, fe = list(free), list(free_ephem)
@@ -348,7 +415,19 @@ def fit_global(
     if bounds:
         sol = _bounded_solve(resid, x0, names, bounds)
     else:
-        sol = least_squares(resid, x0, method="lm", x_scale="jac")
+        sol = least_squares(
+            resid, x0, method="lm", x_scale="jac", max_nfev=max_evaluations
+        )
+        if sol.status == 0 and max_evaluations is not None:
+            store = active_store()
+            if store is not None:
+                store.stopped += 1
+            message = (
+                f"fit_global: stopped after max_evaluations={max_evaluations} "
+                f"with {len(x0)} free parameters"
+            )
+            logger.warning(message)
+            raise EvaluationLimitReached(message)
     deficient = _check_solution(sol, "fit_global")
     dof = len(t) - nui.npar - len(x0)
     if "M0" in fe:

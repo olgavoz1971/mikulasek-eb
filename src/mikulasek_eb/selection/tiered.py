@@ -28,6 +28,7 @@ from typing import Callable, Sequence
 
 from ..api import fit
 from ..errors import NoValidSolution
+from ..reuse import active_store, share_fits
 from .candidates import Candidate, RuleSettings, propose_candidates
 from .features import Features
 from .search import DELTA_BIC_DECISIVE, SelectionResult, select_model
@@ -67,12 +68,16 @@ class TieredResult:
             fit of the winner.
         steps (list[TieredStep]): The steps that ran, in order.
         stopped_early (str): Why step 3 was skipped, empty when it was not.
+        fit_counts (dict): Global fits of the whole search, the final fit included:
+            ``calls``, ``reused`` (identical to an earlier one) and ``stopped`` (at
+            ``FitPolicy.max_evaluations``).
     """
 
     best: Candidate
     final: SelectionResult
     steps: list[TieredStep] = field(default_factory=list)
     stopped_early: str = ""
+    fit_counts: dict = field(default_factory=dict)
 
     @property
     def gains(self) -> list[float]:
@@ -160,6 +165,7 @@ def _gain(result: SelectionResult, previous_name: str) -> float:
     return float(previous.bic - by_name[result.best.name].bic)
 
 
+@share_fits()
 def tiered_search(
     t_mjd,
     mag,
@@ -179,7 +185,8 @@ def tiered_search(
 
     Comparison fits are single-component. After the winner is chosen, that model is
     fitted once more with the two-component trial of the proposed policy, when that
-    policy allows it.
+    policy allows it. Global fits that repeat an earlier one exactly are done once
+    (``reuse.share_fits``).
 
     Args:
         t_mjd (ndarray): Times (MJD), strictly increasing.
@@ -313,4 +320,11 @@ def tiered_search(
         result.output = output
         result.fits[winner.name] = output
 
-    return TieredResult(best=winner, final=result, steps=steps, stopped_early=stop)
+    counts = active_store().counts()
+    logger.info(
+        "%s global fits: %d calls, %d reused, %d stopped at the evaluation limit",
+        data_id, counts["calls"], counts["reused"], counts["stopped"],
+    )
+    return TieredResult(
+        best=winner, final=result, steps=steps, stopped_early=stop, fit_counts=counts
+    )

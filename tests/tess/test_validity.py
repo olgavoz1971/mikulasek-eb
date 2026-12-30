@@ -140,7 +140,7 @@ def test_time_refuses_a_flagged_solution():
         eb.time(out.t_mjd, out.mag, out.sig, solution)
 
 
-def _fit_generated(relative: str):
+def _fit_generated(relative: str, max_evaluations: int | None = 2000):
     """Fit one generated curve with the degraded-spot structure (profile 1, H2)."""
     import dataclasses
 
@@ -158,7 +158,7 @@ def _fit_generated(relative: str):
     cfg = eb.Config(
         eb.ModelSpec(profile=1, harmonics=(2,), ocon=True),
         dataclasses.replace(own, baseline_order=1),
-        eb.FitPolicy(allow_two_component=True),
+        eb.FitPolicy(allow_two_component=True, max_evaluations=max_evaluations),
         eb.TimingRecipe(window=0.12),
     )
     return eb.fit(
@@ -175,11 +175,48 @@ def _fit_generated(relative: str):
 @pytest.mark.slow
 @pytest.mark.parametrize("relative", RUNAWAY_1800)
 def test_runaway_1800_curves_are_not_ok(relative):
-    """The two 1800 s curves that ran away are not reported as a solution."""
-    out = _fit_generated(relative)
+    """The two 1800 s curves that ran away are not reported as a solution.
+
+    Without the evaluation limit, so that both reach their verdict: one of them needs
+    about 5000 evaluations.
+    """
+    out = _fit_generated(relative, max_evaluations=None)
     assert out.solution.stats["status"] != "ok", out.solution.stats
     with pytest.raises(UnreliableSolution):
         eb.time(out.t_mjd, out.mag, out.sig, out.solution)
+
+
+def test_a_stopped_fit_gets_the_trust_region_retry():
+    """The limit does not take away the second chance of a run-away fit."""
+    from mikulasek_eb.selection.candidates import Candidate
+    from mikulasek_eb.selection.search import select_model
+    from mikulasek_eb_tess import RULES, extract_features
+
+    t, mag, sig, period = _synthetic()
+    epoch = 58000.0 + 2400000.5
+    features = extract_features(t, mag, sig, period, epoch)
+
+    def select(retry):
+        """One candidate whose first fit always meets the limit."""
+        cfg = eb.Config(
+            eb.ModelSpec(profile=1, harmonics=(), ocon=False),
+            eb.DataSetup(baseline_order=1, gap_split_days=None),
+            eb.FitPolicy(
+                allow_two_component=False, max_evaluations=10, retry_bound_active=retry
+            ),
+        )
+        return select_model(
+            t, mag, sig, period, epoch, features=features,
+            candidates=[Candidate("x", cfg, ())], rules=RULES,
+        )
+
+    rescued = select(True)
+    assert rescued.table[0].status == "ok"
+    assert rescued.best.config.policy.bounded_solver
+    assert rescued.fit_counts["stopped"] == 1
+    refused = select(False)
+    assert refused.best is None
+    assert refused.table[0].status.startswith("EvaluationLimitReached")
 
 
 @pytest.mark.slow

@@ -28,6 +28,7 @@ def refine_two_component(
     widths=(0.5, 1.5),
     gammas=(0.7, 6.0),
     bounds=None,
+    max_evaluations=None,
 ):
     """EXTENSION (not in the paper): add a second profile component to the chosen eclipses.
 
@@ -48,6 +49,7 @@ def refine_two_component(
         widths (tuple of float): Starting width factors for D<k>b relative to D<k>.
         gammas (tuple of float): Starting Gamma values for the new component.
         bounds (dict or None): Bounds passed to ``fit_global``.
+        max_evaluations (int or None): Limit passed to ``fit_global``.
 
     Returns:
         tuple: (best FitResult or None, table of (width factor, Gamma, chi2, rms in mmag, status)).
@@ -74,7 +76,7 @@ def refine_two_component(
             try:
                 rr = fit_global(
                     t, mag, sig, model, p, free, r.ephem, free_eph, seg=seg, order=order,
-                    bounds=bounds,
+                    bounds=bounds, max_evaluations=max_evaluations,
                 )
             except Exception as ex:
                 logger.warning(

@@ -9,12 +9,23 @@
   wrong by about 30 s with a quoted error of 4 s (synthetic detached star, P = 2.8 d, 120 s).
   Times of the accepted cycles are unchanged. New argument `min_coverage` (0.95; 0 gives the old
   behaviour) and new column `cycles["coverage"]`.
+- **Limit of evaluations.** New `FitPolicy.max_evaluations`, default 2000. A Levenberg-Marquardt
+  fit that needs more is stopped and raises `EvaluationLimitReached`, a kind of
+  `FitDidNotConverge`; before, the limit was that of scipy, 100 n (n + 1) for n parameters. Most
+  fits need 100 to 200, and the long ones were usually run-away fits, but a slow fit that would
+  converge can also be stopped. `None` gives the old limit. `select_model` repeats a stopped fit
+  with the trust-region solver when `retry_bound_active` is true. A stored configuration without
+  this key is read as `None` and keeps its hash; the hash of a new default configuration changes.
 
 ### Faster
 
+- `select_model` and `tiered_search` do each identical global fit once (module `reuse`). About
+  a third of the global fits of a tiered search repeated an earlier one. The results are the same.
 - The baselines are removed with an orthonormal basis that is calculated once per fit, not with a
   new least-squares solution at every step. Residuals agree to rounding; fits
   that stop at a slightly different point changed times of minima by up to 0.12 s in the tests.
+- New `fit_counts` in `SelectionResult` and `TieredResult`: global fits called, reused, and
+  stopped at the limit.
 
 ### Changed
 

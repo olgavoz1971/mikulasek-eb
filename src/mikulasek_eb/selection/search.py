@@ -25,7 +25,13 @@ import numpy as np
 
 from ..api import FitOutput, fit, validate_lightcurve
 from .candidates import Candidate, RuleSettings, propose_candidates, review_features
-from ..errors import ConfigError, FitDidNotConverge, MikulasekError
+from ..errors import (
+    ConfigError,
+    EvaluationLimitReached,
+    FitDidNotConverge,
+    MikulasekError,
+)
+from ..reuse import active_store, share_fits
 from .features import FeatureSettings, Features, extract_features
 
 logger = logging.getLogger(__name__)
@@ -77,6 +83,9 @@ class SelectionResult:
         n_eff_measured (bool): False if ``n_eff`` is just the number of points.
         candidates (list): The candidates that were tried.
         fits (dict): ``FitOutput`` of every candidate that fitted, by name (not serialised).
+        fit_counts (dict): Global fits of this comparison: ``calls``, ``reused`` (identical
+            to an earlier one, see ``reuse``) and ``stopped`` (at
+            ``FitPolicy.max_evaluations``).
     """
 
     best: Candidate | None
@@ -90,6 +99,7 @@ class SelectionResult:
     n_eff_measured: bool = True
     candidates: list = field(default_factory=list)
     fits: dict = field(default_factory=dict)
+    fit_counts: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         """Light, JSON-compatible summary (no arrays, no fit objects).
@@ -106,6 +116,7 @@ class SelectionResult:
             remarks=self.remarks,
             n_eff=self.n_eff,
             n_eff_measured=self.n_eff_measured,
+            fit_counts=self.fit_counts,
             features_hash=self.features.features_hash(),
         )
 
@@ -125,6 +136,7 @@ def _bic(rss: float, n: int, k: int, n_eff: float) -> float:
     return float(n_eff * np.log(rss / n) + k * np.log(n_eff))
 
 
+@share_fits()
 def select_model(
     t_mjd,
     mag,
@@ -148,9 +160,12 @@ def select_model(
     marked ``bound-active`` and ``retry_bound_active`` is true, the same
     candidate is fitted again with the trust-region solver. The verdict of the
     second fit is the one that is compared. A second fit that raises is logged,
-    and the bound-active result is kept. ``retry_not_converged`` is off: a
-    candidate that raises ``FitDidNotConverge`` is not retried unless the caller
-    asks.
+    and the bound-active result is kept. A fit stopped at ``max_evaluations`` is
+    often on its way to a bound, so ``retry_bound_active`` gives it the same second
+    fit. ``retry_not_converged`` is off: a candidate that raises
+    ``FitDidNotConverge`` for another reason is not retried unless the caller asks.
+
+    Global fits that repeat an earlier one exactly are done once (``reuse.share_fits``).
 
     Args:
         t_mjd (ndarray): Times (MJD), strictly increasing.
@@ -201,6 +216,8 @@ def select_model(
     )
     if progress is not None:
         progress("features", 0.1)
+    store = active_store()
+    before = store.counts()
     fits: dict = {}
     table = []
     for i, cand in enumerate(cands):
@@ -263,9 +280,12 @@ def select_model(
                 logger.warning("candidate %s is %s", cand.name, row_status)
             table.append(CandidateRow(cand.name, cand.config.config_hash(), row_status))
         except MikulasekError as ex:
+            retry = (retry_not_converged and isinstance(ex, FitDidNotConverge)) or (
+                cand.config.policy.retry_bound_active
+                and isinstance(ex, EvaluationLimitReached)
+            )
             if (
-                retry_not_converged
-                and isinstance(ex, FitDidNotConverge)
+                retry
                 and not cand.config.policy.bounded_solver
             ):
                 logger.info(
@@ -351,6 +371,7 @@ def select_model(
             False,
             cands,
             fits,
+            store.counts(since=before),
         )
     # common points
     common = None
@@ -409,4 +430,5 @@ def select_model(
         measured,
         cands,
         fits,
+        store.counts(since=before),
     )

@@ -55,6 +55,10 @@ On the 27 files of the spot test (three cadences, nine spot settings) the two ne
 
 `select_model` fits a candidate with Levenberg-Marquardt. If the status is `bound-active` and `retry_bound_active` is true (the default), the same candidate is fitted once more with the trust-region solver. Depth, width and Gamma are then kept inside the boxes, with D and Gamma fitted as logarithms. The verdict of the second fit is the one compared. A retry that raises is logged and the bound-active result is kept.
 
+A run-away fit often needs thousands of evaluations before it reaches its bound. `FitPolicy.max_evaluations` (default 2000) stops it
+earlier, with `EvaluationLimitReached` and without a verdict. `retry_bound_active` gives a stopped fit the same second fit.
+`max_evaluations=None` lets it run to its verdict.
+
 What the retry did in the tests:
 
 - On the nine 1800 s spot curves, seven candidates were retried and two became `ok`. No choice changed, because another Levenberg-Marquardt candidate was already `ok` and won.

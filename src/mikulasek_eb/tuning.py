@@ -138,6 +138,7 @@ def multistart_global(
     seg=None,
     order=1,
     bounds=None,
+    max_evaluations=None,
 ):
     """Refit from several Gamma starts (D set consistently from the FWHM).
 
@@ -159,6 +160,7 @@ def multistart_global(
         seg (ndarray or None): Baseline segment id per point.
         order (int): Baseline polynomial degree.
         bounds (dict or None): Bounds passed to ``fit_global``.
+        max_evaluations (int or None): Limit passed to ``fit_global``.
 
     Returns:
         tuple: (best FitResult or None, table of (G0, chi2, D1, G1, status)).
@@ -169,7 +171,7 @@ def multistart_global(
         try:
             r = fit_global(
                 t, mag, sig, model, p, free, e0, free_ephem, seg=seg, order=order,
-                bounds=bounds,
+                bounds=bounds, max_evaluations=max_evaluations,
             )
         except Exception as ex:
             logger.warning("multistart G0=%s failed: %s: %s", G0, type(ex).__name__, ex)
