@@ -83,14 +83,31 @@ def test_review_flags_odd_even_difference_as_possible_double_period():
     assert any("2P" in a for a in ask)
 
 
-def test_xy_boo_selection_finds_the_papers_harmonic_set():
-    """XY Boo: harmonics (2, 3), as in Eq. 18 of the paper, win on evidence."""
+def test_xy_boo_profile_1_runs_away_and_profile_4_is_valid():
+    """XY Boo, a contact star: no profile 1 solution is believable, profile 4 gives one.
+
+    Until 2026-12-30 profile 1 with harmonics (2, 3), as in Eq. 18 of the paper, was chosen
+    here, but the solver had only stopped early; the minimum has an eclipse of 2.1 mag.
+    """
     p, t = _load("lc_discovery_TIC_347405567_TESS_SPOC_sector_50")
-    r = tess.select_model(t, p["mag"], p["sig"], p["period"], p["epoch_jd"])
-    assert r.best.config.model.harmonics == (2, 3)
-    assert r.best.config.model.ocon is True
+    data = (t, p["mag"], p["sig"], p["period"], p["epoch_jd"])
+    features = tess.extract_features(*data)
+    r = tess.select_model(*data, features=features)
+    assert r.best is None and r.ask_human
+    assert all(x.status.startswith("bound-active") for x in r.table)
+
+    base = tess.propose_candidates(features)[0].config
+    config = dataclasses.replace(
+        base,
+        model=dataclasses.replace(base.model, profile=4, harmonics=(2, 3)),
+        data=dataclasses.replace(base.data, baseline_order=1),
+    )
+    r = tess.select_model(
+        *data, features=features, candidates=[tess.Candidate("profile4", config, ("test",))]
+    )
+    assert r.table[0].status == "ok"
+    assert r.output.solution.stats["rms_mag"] < 0.0033
     assert r.n_eff_measured and r.n_eff < len(t)
-    assert next(x for x in r.table if x.name == r.best.name).delta_bic == 0.0
     json.dumps(r.to_dict())
     assert r.output.solution.config == r.best.config
 

@@ -25,12 +25,7 @@ import numpy as np
 
 from ..api import FitOutput, fit, validate_lightcurve
 from .candidates import Candidate, RuleSettings, propose_candidates, review_features
-from ..errors import (
-    ConfigError,
-    EvaluationLimitReached,
-    FitDidNotConverge,
-    MikulasekError,
-)
+from ..errors import ConfigError, FitDidNotConverge, MikulasekError
 from ..reuse import active_store, share_fits
 from .features import FeatureSettings, Features, extract_features
 
@@ -163,7 +158,7 @@ def select_model(
     and the bound-active result is kept. A fit stopped at ``max_evaluations`` is
     often on its way to a bound, so ``retry_bound_active`` gives it the same second
     fit. ``retry_not_converged`` is off: a candidate that raises
-    ``FitDidNotConverge`` for another reason is not retried unless the caller asks.
+    ``FitDidNotConverge`` is not retried unless the caller asks.
 
     Global fits that repeat an earlier one exactly are done once (``reuse.share_fits``).
 
@@ -227,14 +222,16 @@ def select_model(
             )
             verdict = out.solution.stats
             retry_note = ""
+            stopped = not out.pipeline.adopted.success
             if (
-                verdict["status"] == "bound-active"
+                (verdict["status"] == "bound-active" or stopped)
                 and cand.config.policy.retry_bound_active
                 and not cand.config.policy.bounded_solver
             ):
                 logger.info(
-                    "candidate %s is bound-active: refitting with the trust-region solver",
+                    "candidate %s is %s: refitting with the trust-region solver",
                     cand.name,
+                    "stopped at the evaluation limit" if stopped else "bound-active",
                 )
                 bounded = dataclasses.replace(
                     cand.config,
@@ -254,7 +251,10 @@ def select_model(
                         cand.name,
                         bounded,
                         cand.reasons
-                        + ("trust-region fallback after a bound-active verdict",),
+                        + (
+                            "trust-region fallback after "
+                            + ("the evaluation limit" if stopped else "a bound-active verdict"),
+                        ),
                     )
                     cands[i] = cand
                     verdict = out.solution.stats
@@ -280,12 +280,9 @@ def select_model(
                 logger.warning("candidate %s is %s", cand.name, row_status)
             table.append(CandidateRow(cand.name, cand.config.config_hash(), row_status))
         except MikulasekError as ex:
-            retry = (retry_not_converged and isinstance(ex, FitDidNotConverge)) or (
-                cand.config.policy.retry_bound_active
-                and isinstance(ex, EvaluationLimitReached)
-            )
             if (
-                retry
+                retry_not_converged
+                and isinstance(ex, FitDidNotConverge)
                 and not cand.config.policy.bounded_solver
             ):
                 logger.info(

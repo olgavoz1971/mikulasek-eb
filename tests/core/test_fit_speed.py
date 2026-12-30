@@ -9,7 +9,7 @@ import pytest
 
 from mikulasek_eb import Config
 from mikulasek_eb.config import MAX_EVALUATIONS, DataSetup, FitPolicy, ModelSpec
-from mikulasek_eb.errors import ConfigError, EvaluationLimitReached
+from mikulasek_eb.errors import ConfigError
 from mikulasek_eb.fitting import fit_global
 from mikulasek_eb.model import EBModel, phase
 from mikulasek_eb.reuse import active_store, share_fits
@@ -86,15 +86,15 @@ def test_a_nested_block_uses_the_outer_store(data):
     assert inner is outer and outer.reused == 1
 
 
-def test_a_stopped_fit_raises_and_is_counted_once(data, caplog):
-    """The limit makes the fit fail as not converged, also when it is reused."""
-    with pytest.raises(EvaluationLimitReached):
-        _fit(data, max_evaluations=10)
-    assert "max_evaluations=10" in caplog.text
+def test_a_stopped_fit_returns_its_best_point_marked(data):
+    """At the limit the result is kept, but it is not a converged one."""
+    full = _fit(data)
     with share_fits() as store:
-        for _ in range(2):
-            with pytest.raises(EvaluationLimitReached):
-                _fit(data, max_evaluations=10)
+        first, second = _fit(data, max_evaluations=10), _fit(data, max_evaluations=10)
+    assert full.success and not full.stop_note
+    assert not first.success and "stopped after" in first.stop_note
+    assert first.chi2 > full.chi2
+    _same(first, second)
     assert store.counts() == dict(calls=2, reused=1, stopped=1)
 
 

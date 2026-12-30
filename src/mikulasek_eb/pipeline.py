@@ -379,7 +379,10 @@ def run_staged_fit(
         g_rel = r3.err["G1"] / abs(r3.p["G1"])
         # Written so that an error that could not be calculated (nan) does not keep C.
         c1_supported = (
-            abs(r3.p["C1"]) >= 3.0 * r3.err["C1"] and d_rel <= 0.10 and g_rel <= 0.10
+            r3.success
+            and abs(r3.p["C1"]) >= 3.0 * r3.err["C1"]
+            and d_rel <= 0.10
+            and g_rel <= 0.10
         )
         keep_c = config.keep_curvature or c1_supported
         if not keep_c:

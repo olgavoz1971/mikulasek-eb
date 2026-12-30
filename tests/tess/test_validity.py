@@ -186,24 +186,35 @@ def test_runaway_1800_curves_are_not_ok(relative):
         eb.time(out.t_mjd, out.mag, out.sig, out.solution)
 
 
-def test_a_stopped_fit_gets_the_trust_region_retry():
-    """The limit does not take away the second chance of a run-away fit."""
+def test_a_stopped_fit_is_not_ok_and_gets_the_trust_region_retry(monkeypatch):
+    """The limit marks the solution and does not take away its second chance."""
+    import dataclasses
+
+    from mikulasek_eb import pipeline
     from mikulasek_eb.selection.candidates import Candidate
     from mikulasek_eb.selection.search import select_model
     from mikulasek_eb_tess import RULES, extract_features
 
+    original = pipeline.fit_global
+
+    def stopped(*args, **kwargs):
+        """Every Levenberg-Marquardt fit ends at the limit; the bounded ones do not."""
+        result = original(*args, **kwargs)
+        if kwargs.get("bounds"):
+            return result
+        return dataclasses.replace(result, success=False, stop_note="the fit was stopped after 9")
+
+    monkeypatch.setattr(pipeline, "fit_global", stopped)
     t, mag, sig, period = _synthetic()
     epoch = 58000.0 + 2400000.5
     features = extract_features(t, mag, sig, period, epoch)
 
     def select(retry):
-        """One candidate whose first fit always meets the limit."""
+        """One candidate, with or without the retry."""
         cfg = eb.Config(
             eb.ModelSpec(profile=1, harmonics=(), ocon=False),
             eb.DataSetup(baseline_order=1, gap_split_days=None),
-            eb.FitPolicy(
-                allow_two_component=False, max_evaluations=10, retry_bound_active=retry
-            ),
+            eb.FitPolicy(allow_two_component=False, retry_bound_active=retry),
         )
         return select_model(
             t, mag, sig, period, epoch, features=features,
@@ -213,10 +224,11 @@ def test_a_stopped_fit_gets_the_trust_region_retry():
     rescued = select(True)
     assert rescued.table[0].status == "ok"
     assert rescued.best.config.policy.bounded_solver
-    assert rescued.fit_counts["stopped"] == 1
     refused = select(False)
     assert refused.best is None
-    assert refused.table[0].status.startswith("EvaluationLimitReached")
+    assert refused.table[0].status.startswith("unresolved: the fit was stopped after 9")
+    with pytest.raises(UnreliableSolution):
+        eb.time(t, mag, sig, refused.fits["x"].solution)
 
 
 @pytest.mark.slow

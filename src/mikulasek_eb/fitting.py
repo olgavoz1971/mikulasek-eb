@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .errors import EvaluationLimitReached, FitDidNotConverge
+from .errors import FitDidNotConverge
 from scipy.optimize import least_squares
 
 from .model import EBModel, phase
@@ -117,6 +117,8 @@ class FitResult:
         nuis: Baseline bookkeeping used by ``fit_global_iterative``.
         rank_deficient (bool): True if the Jacobian is rank deficient (degenerate parameters).
         nfev (int): Function evaluations used by the solver.
+        stop_note (str): Empty, or how the fit ended at the evaluation limit. ``success`` is
+            then False and the parameters are the best ones found so far.
     """
 
     p: dict
@@ -135,6 +137,7 @@ class FitResult:
         False  # True if the Jacobian is rank deficient (degenerate parameters)
     )
     nfev: int = 0
+    stop_note: str = ""  # why the solver stopped early; then ``success`` is False
 
     def copy(self):
         """Independent copy; only the baseline bookkeeping ``nuis`` is shared.
@@ -153,12 +156,14 @@ class FitResult:
         )
 
 
-def _check_solution(sol, what):
+def _check_solution(sol, what, allow_stopped=False):
     """Fail fast on a non-converged solver result; report a rank-deficient Jacobian.
 
     Args:
         sol: ``scipy.optimize.OptimizeResult`` from ``least_squares``.
         what (str): Short description of the fit for the messages.
+        allow_stopped (bool): Do not raise at the limit of evaluations (status 0); the
+            caller marks the result.
 
     Returns:
         bool: True if the Jacobian is rank deficient (some parameters are degenerate, so
@@ -167,7 +172,7 @@ def _check_solution(sol, what):
     Raises:
         FitDidNotConverge: If the solver reports no convergence.
     """
-    if not sol.success:
+    if not sol.success and not (allow_stopped and sol.status == 0):
         raise FitDidNotConverge(
             f"{what}: solver did not converge (status={sol.status}: {sol.message})"
         )
@@ -203,7 +208,7 @@ def _cov(sol, dof, rescale):
     return (cov * rchi2 if rescale else cov), chi2, rchi2
 
 
-def _bounded_solve(resid, x0, names, bounds):
+def _bounded_solve(resid, x0, names, bounds, ftol):
     """Solve with box bounds; widths and Gammas with a bound are fitted as logarithms.
 
     Args:
@@ -211,6 +216,7 @@ def _bounded_solve(resid, x0, names, bounds):
         x0 (list of float): Start in natural units, in the order of ``names``.
         names (list of str): Parameter names.
         bounds (dict): ``{name: (low, high)}``; names not listed are unbounded.
+        ftol (float): Stop when a step lowers the cost by less than this fraction.
 
     Returns:
         SimpleNamespace: ``x``, ``fun``, ``cost``, ``nfev`` and ``success``, ``status``,
@@ -244,6 +250,7 @@ def _bounded_solve(resid, x0, names, bounds):
         bounds=(low_u, high_u),
         method="trf",
         x_scale="jac",
+        ftol=ftol,
         max_nfev=200 * n,
     )
     x = to_nat(sol.x)
@@ -260,10 +267,45 @@ def _bounded_solve(resid, x0, names, bounds):
 
 
 # ------------------------------------------------------------- global fit
-# Finite-difference step of M0 (cycles) for the covariance. The solver itself sees
-# M0 as an absolute MJD; its own Jacobian then uses a step relative to |M0| (~80 s
-# on a TESS sector), which made sigma(M0) up to ~60 times too large (Dec 2026).
+# Stop when a step lowers chi2 / rchi2 by less than this: every parameter then moves by much
+# less than its error (docs/solver_convergence.md, decision of 2026-12-19).
+DCHI2_STOP = 0.1
+
+# Finite-difference step of M0 (cycles) for the covariance.
 M0_COV_STEP_CYCLES = 1e-5
+
+
+class _Progress:
+    """Residual function that remembers by how much the last successful step lowered chi2.
+
+    Attributes:
+        drop (float): Decrease of chi2 in the last successful step.
+    """
+
+    def __init__(self, resid):
+        """Wrap ``resid``.
+
+        Args:
+            resid (callable): Residual function of the solver vector.
+        """
+        self.resid, self.base, self.best, self.drop = resid, None, np.inf, np.nan
+
+    def __call__(self, x):
+        """Residuals at ``x``.
+
+        Args:
+            x (ndarray): Solver vector.
+
+        Returns:
+            ndarray: Residuals.
+        """
+        r = self.resid(x)
+        # MINPACK changes one parameter at a time for the derivatives; that is no step.
+        if self.base is None or len(x) == 1 or np.count_nonzero(x != self.base) > 1:
+            chi2 = float(r @ r)
+            if chi2 < self.best:
+                self.drop, self.best, self.base = self.best - chi2, chi2, np.array(x)
+        return r
 
 
 def _m0_column(resid, x, k, h):
@@ -305,6 +347,11 @@ def fit_global(
     degree ``order``. With ``rescale=True`` the covariance is multiplied by the reduced
     chi-square (paper, Sect. 5.2: weights from residual scatter).
 
+    The solver stops when a step lowers chi2, divided by the reduced chi2, by less than
+    ``DCHI2_STOP``. It sees the times from one period before the starting M0: its stop test
+    and its trial steps depend on the size of the numbers, and with M0 as an absolute MJD
+    it could stop far from the minimum. The returned M0 is on the time axis of ``t``.
+
     Inside ``reuse.share_fits()`` a call that repeats an earlier one exactly returns a copy
     of the earlier result.
 
@@ -325,16 +372,16 @@ def fit_global(
             trust-region solver is used, and widths ``D*`` and Gammas ``G*`` that have a
             bound are fitted as logarithms; errors and covariance are returned for the
             natural parameters. A start outside its bounds is moved onto the nearest bound.
-        max_evaluations (int or None): Levenberg-Marquardt stops as not converged after
-            about this many evaluations of the model; None uses the limit of scipy,
+        max_evaluations (int or None): Levenberg-Marquardt stops after about this many
+            evaluations of the model. The best parameters so far are returned with
+            ``success`` False and a ``stop_note``. None uses the limit of scipy,
             100 n (n + 1) for n parameters. Not used with bounds.
 
     Returns:
         FitResult: Fitted parameters, errors and diagnostics.
 
     Raises:
-        EvaluationLimitReached: If the fit was stopped at ``max_evaluations``.
-        FitDidNotConverge: If the solver does not converge for another reason.
+        FitDidNotConverge: If the solver fails for another reason than the limit.
     """
     t, y, sigma = (np.asarray(a, float) for a in (t, y, sigma))
     args = (
@@ -381,6 +428,9 @@ def _fit_global(
     """
     w = 1.0 / sigma
     nui = _Nuisance(t, w, seg, order)
+    origin = float(ephem0["M0"]) - float(ephem0["P0"])
+    t = t - origin
+    ephem0 = dict(ephem0, M0=float(ephem0["P0"]))
     free, fe = list(free), list(free_ephem)
     names = free + fe
 
@@ -412,28 +462,32 @@ def _fit_global(
         return nui.project(w * (y - F))
 
     x0 = [p0[n] for n in free] + [ephem0[n] for n in fe]
+    dof = len(t) - nui.npar - len(x0)
+    ftol = DCHI2_STOP / max(dof, 1)
+    stop_note = ""
+    progress = _Progress(resid)
     if bounds:
-        sol = _bounded_solve(resid, x0, names, bounds)
+        sol = _bounded_solve(progress, x0, names, bounds, ftol)
     else:
         sol = least_squares(
-            resid, x0, method="lm", x_scale="jac", max_nfev=max_evaluations
+            progress, x0, method="lm", x_scale="jac", ftol=ftol, max_nfev=max_evaluations
         )
-        if sol.status == 0 and max_evaluations is not None:
-            store = active_store()
-            if store is not None:
-                store.stopped += 1
-            message = (
-                f"fit_global: stopped after max_evaluations={max_evaluations} "
-                f"with {len(x0)} free parameters"
-            )
-            logger.warning(message)
-            raise EvaluationLimitReached(message)
-    deficient = _check_solution(sol, "fit_global")
-    dof = len(t) - nui.npar - len(x0)
+    if sol.status == 0:
+        # The best point so far is returned, marked as not converged.
+        stop_note = (
+            f"the fit was stopped after {int(sol.nfev)} evaluations of the model "
+            "before it converged"
+        )
+        if np.isfinite(progress.drop):
+            stop_note += f"; its last step lowered chi2 by {progress.drop:.3g}"
+        logger.warning("fit_global: %s", stop_note)
+        store = active_store()
+        if store is not None:
+            store.stopped += 1
+    deficient = _check_solution(sol, "fit_global", allow_stopped=True)
     if "M0" in fe:
-        # Replace the solver's M0 column (step ~1e-8 |M0|, tens of seconds) by a
-        # central difference with a step of M0_COV_STEP_CYCLES. The solution is
-        # not changed; only the covariance.
+        # The covariance uses a central difference for M0, with a step of
+        # M0_COV_STEP_CYCLES. The solution is not changed.
         k = names.index("M0")
         h = M0_COV_STEP_CYCLES * float(ephem0["P0"])
         jac = np.array(sol.jac, float)
@@ -442,6 +496,7 @@ def _fit_global(
                               success=sol.success, nfev=sol.nfev)
     cov, chi2, rchi2 = _cov(sol, dof, rescale)
     p, e = unpack(sol.x)
+    e["M0"] = float(e["M0"]) + origin
     err = dict(zip(names, np.sqrt(np.diag(cov))))
     rms = float(np.sqrt(np.mean((sol.fun / w) ** 2)))
     return FitResult(
@@ -459,6 +514,7 @@ def _fit_global(
         nuis=nui,
         rank_deficient=deficient,
         nfev=int(sol.nfev),
+        stop_note=stop_note,
     )
 
 

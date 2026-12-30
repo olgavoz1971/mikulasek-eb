@@ -9,14 +9,19 @@
   wrong by about 30 s with a quoted error of 4 s (synthetic detached star, P = 2.8 d, 120 s).
   Times of the accepted cycles are unchanged. New argument `min_coverage` (0.95; 0 gives the old
   behaviour) and new column `cycles["coverage"]`.
-- **Limit of evaluations.** New `FitPolicy.max_evaluations`, default 2000. A Levenberg-Marquardt
-  fit that needs more is stopped and raises `EvaluationLimitReached`, a kind of
-  `FitDidNotConverge`; before, the limit was that of scipy, 100 n (n + 1) for n parameters. Most
-  fits need 100 to 200, and the long ones were usually run-away fits, but a slow fit that would
-  converge can also be stopped. `None` gives the old limit. `select_model` repeats a stopped fit
-  with the trust-region solver when `retry_bound_active` is true. A stored configuration without
-  this key is read as `None` and keeps its hash; the hash of a new default configuration changes.
-
+- **The solver no longer stops far from the minimum.** `fit_global` counts the times from one
+  period before the starting M0, and stops when a step lowers chi2, divided by the reduced
+  chi2, by less than 0.1 (`DCHI2_STOP`, decision of 2026-12-19). With M0 as an absolute MJD,
+  the stop test was too loose. The returned M0 is still in MJD. Results can change, most for
+  poorly determined fits: EK Com rms 6.2 to 5.86 mmag. A contact star can lose a profile 1
+  solution that was only an early stop: XY Boo, whose real minimum is a run-away.
+- **Limit of evaluations.** New `FitPolicy.max_evaluations`, default 2000; before, the limit was
+  that of scipy, 100 n (n + 1) for n parameters. A fit that reaches it returns its best
+  parameters with `success` False and a `stop_note`; before, it raised `FitDidNotConverge`.
+  If the adopted fit of a light curve is such a fit, its status is not `ok`, with the reason.
+  `None` gives the old limit. `select_model` repeats such a candidate with the trust-region
+  solver when `retry_bound_active` is true. A stored configuration without this key is read as
+  `None` and keeps its hash; the hash of a new default configuration changes.
 - **Profiles 2 to 4 no longer fit the curvature C.** They have no C, but the staged fit freed
   C1 (and C2) for them, and rounding decided whether these dummy parameters stayed. Each one
   added ln(n_eff) to the BIC, together up to 20 for a 120 s TESS sector, which could change a

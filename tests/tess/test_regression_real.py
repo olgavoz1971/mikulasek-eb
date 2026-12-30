@@ -94,7 +94,8 @@ def test_aa_and_adopted_fit(aa_and_run):
     )
     assert ("A1b" in adopted.p) == ref["two_component_adopted"]
     assert adopted.ephem["P0"] == pytest.approx(ref["P0_d"], rel=1e-8)
-    assert adopted.p["A1"] == pytest.approx(ref["A1"], rel=0.02)
+    # The two primary components can swap names, so their sum is compared.
+    assert adopted.p["A1"] + adopted.p["A1b"] == pytest.approx(ref["A1_plus_A1b"], rel=0.02)
     assert adopted.p["A2"] == pytest.approx(ref["A2"], rel=0.02)
 
 

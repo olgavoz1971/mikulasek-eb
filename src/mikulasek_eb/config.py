@@ -134,9 +134,9 @@ class FitPolicy:
             and Gamma2 in the separate-shape step, which keeps them if chi2
             drops by more than ``separate_shape_chi2_frac``. A flat bottom
             (total eclipse) needs C (Mikulasek et al. 2015, Sect. 4.1).
-        max_evaluations (int | None): A Levenberg-Marquardt fit stops as not converged
-            after about this many evaluations of the model (``EvaluationLimitReached``);
-            ``retry_bound_active`` applies to it. None is the limit of scipy,
+        max_evaluations (int | None): A Levenberg-Marquardt fit stops after about this many
+            evaluations of the model. A solution that did not converge gets a status
+            that is not ``ok``; ``retry_bound_active`` applies to it. None is the limit of scipy,
             100 n (n + 1) for n parameters. A stored policy without this key was used
             with that limit: it is read as None, and None is not written, so its hash
             does not change.

@@ -88,14 +88,14 @@ def refine_two_component(
                 )
                 rows.append((wf, G2, np.nan, np.nan, "error"))
                 continue
-            ok = np.isfinite(rr.chi2) and all(
+            ok = rr.success and np.isfinite(rr.chi2) and all(
                 rr.p[f"D{k}"] > 0
                 and rr.p[f"D{k}b"] > 0
                 and rr.p[f"G{k}"] > 0
                 and rr.p[f"G{k}b"] > 0
                 for k in eclipses
             )
-            rows.append((wf, G2, rr.chi2, 1e3 * rr.rms, "ok" if ok else "rejected"))
+            rows.append((wf, G2, rr.chi2, 1e3 * rr.rms, "ok" if ok else "rejected" if rr.success else "stopped"))
             if ok and (best is None or rr.chi2 < best.chi2):
                 best = rr
     return best, rows

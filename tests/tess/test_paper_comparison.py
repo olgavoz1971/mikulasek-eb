@@ -15,8 +15,9 @@ from paper_forward_check import TEMPLATE_BUILDERS, run_forward_check
 
 MAX_DEVIATION_SIGMA = 3.0
 RMS_REL_TOL = 0.05
-# Fit D rms (mmag) recorded on 2026-10-29.
-RECORDED_RMS_D = {"EK_Com": 6.20, "V477_Lyr": 34.12, "AV_Del": 7.17, "AR_Aur": 1.69}
+# Fit D rms (mmag) recorded on 2026-10-29; EK Com on 2026-12-30, when the solver no longer
+# stopped before the minimum (6.20 before).
+RECORDED_RMS_D = {"EK_Com": 5.86, "V477_Lyr": 34.12, "AV_Del": 7.17, "AR_Aur": 1.69}
 AGREEING = {
     "EK_Com": ["D1", "G1", "C1"],
     "V477_Lyr": ["D1", "C1"],

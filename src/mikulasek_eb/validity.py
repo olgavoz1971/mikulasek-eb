@@ -447,7 +447,7 @@ def assess_fit(
             if r not in bound_reasons
         ]
 
-    unresolved = []
+    unresolved = [] if result.success else [result.stop_note or "the fit did not converge"]
     with np.errstate(all="ignore"):
         res, th = residuals(t_mjd, mag, sig, model, result, seg=seg, order=order)
     if not np.all(np.isfinite(res)):

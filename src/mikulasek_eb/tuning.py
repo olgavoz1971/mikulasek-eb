@@ -178,8 +178,10 @@ def multistart_global(
             rows.append((G0, np.nan, np.nan, np.nan, str(ex)[:40]))
             continue
         ok = np.isfinite(r.chi2) and r.p["D1"] > 0 and r.p["G1"] > 0
-        rows.append((G0, r.chi2, r.p["D1"], r.p["G1"], "ok" if ok else "rejected"))
-        if ok and (best is None or r.chi2 < best.chi2):
+        status = "rejected" if not ok else "ok" if r.success else "stopped"
+        rows.append((G0, r.chi2, r.p["D1"], r.p["G1"], status))
+        # A fit stopped at the evaluation limit is used only if none converged.
+        if ok and (best is None or (not r.success, r.chi2) < (not best.success, best.chi2)):
             best = r
     return best, rows
 

@@ -36,7 +36,3 @@ class UnreliableSolution(MikulasekError, RuntimeError):
 
 class FitCancelled(MikulasekError, RuntimeError):
     """A progress hook asked to stop the fit (raise this from the hook to cancel)."""
-
-
-class EvaluationLimitReached(FitDidNotConverge):
-    """The fit was stopped at ``FitPolicy.max_evaluations``; often a run-away solution."""

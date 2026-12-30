@@ -1,6 +1,9 @@
 # Solver convergence and the M0 parameter (2026-12-19)
 
-Status: design note with the researcher's decisions (section 4b). Not implemented beyond the covariance fix (section 2).
+Status: implemented (2026-12-30), except the fallback to a borrowed template when every candidate of a
+sector fails (section 4b). `fit_global` counts the times from one period before the starting M0, so M0 is
+one period long for the solver, and uses ftol = 0.1 / dof, a decrease of 0.1 in chi2 / rchi2. The text
+below describes the state before.
 Found while reviewing the per-sector timing of LINEAR 23795703, TESS FFI sectors 14, 21, 41, 48 and 75.
 Those sectors have 200, 600 and 1800 s cadences.
 
@@ -95,15 +98,3 @@ delta BIC rule in the selection:
     `fit_failed` is now.
 - After implementing: rerun the regression stars and the synthetic set. Update the pinned values where
   the fit improved and is `ok`, and check that every runaway curve still ends not `ok`.
-
-Until this is implemented the solver keeps its current, loose behaviour. Until then the solver keeps its current, loose behaviour.
-That behaviour is fast and stable but can stop up to about half a sigma from the minimum (S48: 1.9 s
-against sigma = 4.5 s).
-
-## 5. Practical advice until then
-
-- For a timing that matters, fit on relative times, t minus an integer day near the data middle, as
-  `review_claude/s2_one_per_sector.py` does for LINEAR 23795703. Alternatively, compare the result
-  with a chi2 scan of M0.
-- Differences of a few tenths of sigma between runs of the same data come from this stop test, not
-  from the data.
