@@ -28,7 +28,7 @@ from .extensions import (
 from .helpers import complete_template, mjd_to_jd, out_of_eclipse_phase_mask, report_fit
 from .config import Config, FitConfig
 from .errors import ConfigError, InvalidLightCurve, NoValidSolution
-from .exposure import suggest_nsub
+from .exposure import suggest_grid
 from .fitting import fit_global
 from .validity import FitVerdict, amplitude_scale, assess_fit, limit_reasons, shape_bounds
 
@@ -327,12 +327,9 @@ def run_staged_fit(
             profile=config.profile, harmonics=config.harmonics, ocon=config.ocon
         )
     else:
-        nsub = config.exposure_nsub or suggest_nsub(config.exposure_days, fwhm_d)
-        logger.info(
-            "exposure integration: %.1f s in %d sub-samples",
-            86400.0 * config.exposure_days,
-            nsub,
-        )
+        # One grid for the whole fit: a grid that follows D would make chi2 jump.
+        nsub = config.exposure_nsub
+        grid = None if nsub else suggest_grid(config.exposure_days / period_days, g["fwhm"])
         model = EBModel(
             profile=config.profile,
             harmonics=config.harmonics,
@@ -340,7 +337,9 @@ def run_staged_fit(
             exposure_days=config.exposure_days,
             nsub=nsub,
             period_days=period_days,
+            exposure_grid=grid,
         )
+        logger.info("exposure average: %s", model.exposure_settings())
     hnames = _harmonic_free_names(model)
     amp_scale = amplitude_scale(mag)
     bounds = shape_bounds(amp_scale) if config.bounded_solver else None

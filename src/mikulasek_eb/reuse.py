@@ -104,5 +104,6 @@ def fit_key(arrays, model, numbers, settings) -> str:
         else sorted((k, np.asarray(v, float).tolist()) for k, v in d.items())
         for d in numbers
     ]
-    digest.update(repr((sorted(vars(model).items()), plain, settings)).encode())
+    settings_of_model = sorted((k, v) for k, v in vars(model).items() if not k.startswith("_"))
+    digest.update(repr((settings_of_model, plain, settings)).encode())
     return digest.hexdigest()

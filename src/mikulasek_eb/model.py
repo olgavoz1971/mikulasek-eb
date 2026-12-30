@@ -5,6 +5,13 @@ from __future__ import annotations
 
 import numpy as np
 
+from .exposure import suggest_grid
+
+# Magnitude to natural logarithm of flux.
+MAG_TO_LN = 0.4 * np.log(10.0)
+# Faintest and brightest magnitude used in the average in flux.
+FLUX_LIMIT_MAG = 25.0
+
 
 # ------------------------------------------------------------------ profiles
 def _one_minus_pow(u, G):
@@ -181,9 +188,11 @@ class EBModel:
         harmonics (tuple): Orders k of the cosine terms.
         ocon (bool): Whether the O'Connell sine term S1 is included.
         kterm (bool): Whether the Eq. (14) quartic term K is used (profile 1 only).
-        exposure_days (float or None): Exposure time (days) over which the model is
-            averaged (EXTENSION, not in the paper); None means instantaneous.
-        nsub (int): Number of sub-exposure samples (midpoint rule) per exposure.
+        exposure_days (float or None): Exposure time (days) over which the flux of the model
+            is averaged (EXTENSION, not in the paper); None means instantaneous.
+        exposure_grid (int or None): Steps per cycle of the phase grid of that average.
+        nsub (int or None): The older average, in magnitudes, over this many samples per
+            exposure (midpoint rule); None for the average in flux.
         period_days (float or None): Period (days) that converts the exposure to phase.
             It is fixed during a fit; the fitted period changes it by a negligible relative
             amount (of the order of the relative period change).
@@ -196,8 +205,9 @@ class EBModel:
         ocon=False,
         kterm=False,
         exposure_days=None,
-        nsub=5,
+        nsub=None,
         period_days=None,
+        exposure_grid=None,
     ):
         """Store the model configuration.
 
@@ -207,11 +217,14 @@ class EBModel:
             ocon (bool): Include the O'Connell sine term S1.
             kterm (bool): Use the Eq. (14) quartic term K (profile 1 only).
             exposure_days (float or None): Exposure time (days). If given, the model is
-                the mean over the exposure (a boxcar of this width in time), which is what
-                an integrating detector records. None means instantaneous samples.
-            nsub (int): Sub-exposure samples per exposure (see ``exposure.suggest_nsub``).
+                the mean flux over the exposure (a boxcar of this width in time), which is
+                what an integrating detector records. None means instantaneous samples.
+            nsub (int or None): Average magnitudes over this many samples per exposure, as
+                before 2026-12-30. Needed for solutions fitted that way.
             period_days (float or None): Period (days) used to convert the exposure to
                 phase; required with ``exposure_days``.
+            exposure_grid (int or None): Even number of phase steps per cycle for the
+                average in flux. None is ``exposure.suggest_grid`` for the exposure alone.
 
         Raises:
             ValueError: If ``profile`` is not 1 to 7, ``kterm`` is used with another
@@ -224,9 +237,9 @@ class EBModel:
         self.profile, self.harmonics, self.ocon = profile, tuple(harmonics), ocon
         self.kterm = bool(kterm)
         if exposure_days is None:
-            if period_days is not None:
+            if period_days is not None or exposure_grid is not None:
                 raise ValueError(
-                    "period_days is only used together with exposure_days."
+                    "period_days and exposure_grid are only used together with exposure_days."
                 )
         else:
             if not exposure_days > 0:
@@ -235,11 +248,25 @@ class EBModel:
                 )
             if period_days is None or not period_days > 0:
                 raise ValueError("exposure_days requires a positive period_days.")
-            if int(nsub) != nsub or nsub < 1:
-                raise ValueError(f"nsub must be a positive integer, got {nsub!r}.")
+            if nsub is not None:
+                if exposure_grid is not None:
+                    raise ValueError("Give nsub or exposure_grid, not both.")
+                if int(nsub) != nsub or nsub < 1:
+                    raise ValueError(f"nsub must be a positive integer, got {nsub!r}.")
+                nsub = int(nsub)
+            else:
+                if exposure_grid is None:
+                    exposure_grid = suggest_grid(exposure_days / period_days)
+                if int(exposure_grid) != exposure_grid or exposure_grid < 2 or exposure_grid % 2:
+                    raise ValueError(
+                        f"exposure_grid must be a positive even integer, got {exposure_grid!r}."
+                    )
+                exposure_grid = int(exposure_grid)
         self.exposure_days = exposure_days
-        self.nsub = int(nsub)
+        self.nsub = nsub
+        self.exposure_grid = exposure_grid
         self.period_days = period_days
+        self._table = None  # (parameters, flux on the grid, its running integral)
 
     def intrinsic(self):
         """Copy of the model without exposure integration (the instantaneous profile).
@@ -248,6 +275,19 @@ class EBModel:
             EBModel: Same profile, harmonics, O'Connell and K settings, no exposure.
         """
         return EBModel(self.profile, self.harmonics, self.ocon, self.kterm)
+
+    def exposure_settings(self):
+        """How the exposure is averaged, in the form stored with a solution.
+
+        Returns:
+            dict or None: ``{"days", "average": "flux", "grid"}``; ``{"days", "nsub"}`` for
+                the older average in magnitudes; None without an exposure.
+        """
+        if self.exposure_days is None:
+            return None
+        if self.nsub is not None:
+            return dict(days=self.exposure_days, nsub=self.nsub)
+        return dict(days=self.exposure_days, average="flux", grid=self.exposure_grid)
 
     def names(self, shared_shape=True):
         """Names of the template parameters that can be fitted.
@@ -279,12 +319,53 @@ class EBModel:
         theta = np.asarray(theta, float)
         if self.exposure_days is None or self.nsub == 1:
             return self._instantaneous(theta, p)
+        if self.nsub is None:
+            return self._mean_flux(theta, p)
         half = 0.5 * self.exposure_days / self.period_days
         offsets = (2.0 * (np.arange(self.nsub) + 0.5) / self.nsub - 1.0) * half
         total = np.zeros_like(theta)
         for off in offsets:
             total += self._instantaneous(theta + off, p)
         return total / self.nsub
+
+    def _mean_flux(self, theta, p):
+        """Magnitude of the mean flux over the exposure centred on each phase.
+
+        The flux is calculated once on a uniform grid of one cycle and integrated with the
+        trapezoidal rule. The mean over an exposure is a difference of that running
+        integral, with the flux linear between the grid points.
+
+        Args:
+            theta (ndarray): Phase (cycles).
+            p (dict): Parameters, see the class docstring.
+
+        Returns:
+            ndarray: Magnitude relative to the out-of-eclipse level.
+        """
+        n = self.exposure_grid
+        table = self._table
+        if table is None or table[0] != p:
+            mag = self._instantaneous(np.arange(n + 1) / n, p)
+            # The limit only matters for run-away parameters, which would overflow.
+            flux = np.exp(-MAG_TO_LN * np.maximum(mag, -FLUX_LIMIT_MAG))
+            total = np.concatenate(([0.0], np.cumsum(0.5 * (flux[1:] + flux[:-1])))) / n
+            table = self._table = (dict(p), flux, total)
+        _, flux, total = table
+
+        def integral(x):
+            """Integral of the flux from phase 0 to ``x``."""
+            cycle = np.floor(x)
+            u = (x - cycle) * n
+            i = np.minimum(u.astype(int), n - 1)
+            d = u - i
+            part = flux[i] * d + 0.5 * (flux[i + 1] - flux[i]) * d * d
+            return cycle * total[-1] + total[i] + part / n
+
+        # Whole cycles are removed first: the integral stays small and exact.
+        th = theta - np.round(theta)
+        half = 0.5 * self.exposure_days / self.period_days
+        mean = (integral(th + half) - integral(th - half)) / (2.0 * half)
+        return -np.log(np.maximum(mean, np.exp(-MAG_TO_LN * FLUX_LIMIT_MAG))) / MAG_TO_LN
 
     def _instantaneous(self, theta, p):
         """Evaluate the model at instantaneous phases (no exposure averaging).

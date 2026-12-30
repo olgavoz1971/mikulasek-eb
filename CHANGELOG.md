@@ -22,6 +22,13 @@
   outside the limits of the `bound-active` status is refused and the single profile is kept;
   before, the whole fit became `bound-active`. The other checks are unchanged. A stored
   configuration without the new key keeps the older rule of the starts and its hash.
+- **The exposure average is made in flux.** `EBModel` averaged magnitudes over `nsub` samples per
+  exposure; a detector adds flux. Now the flux is integrated once on a phase grid
+  (`exposure.suggest_grid`), which is also much faster. Fits with `exposure_days` change, mainly
+  depth, D and Gamma, and should be repeated. Stored solutions with `nsub` load and are evaluated
+  the older way, with a warning; `exposure_nsub` or `EBModel(nsub=...)` still selects it. A solution
+  now stores `exposure = {"days", "average": "flux", "grid"}`. The default of `EBModel(nsub=...)`
+  is None, and `exposure.suggest_nsub` is removed.
 - **Limit of evaluations.** New `FitPolicy.max_evaluations`, default 2000; before, the limit was
   that of scipy, 100 n (n + 1) for n parameters. A fit that reaches it returns its best
   parameters with `success` False and a `stop_note`; before, it raised `FitDidNotConverge`.

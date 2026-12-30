@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
@@ -32,6 +33,8 @@ _KEYS = (
     "exposure",
     "provenance",
 )
+
+logger = logging.getLogger(__name__)
 
 
 def plain(obj):
@@ -68,7 +71,9 @@ class ModelSolution:
         stats (dict): chi2, dof, rchi2, rms_mag, noise_floor_mag, rms_over_noise, n_points,
             n_input, rank_deficient, two_component, and for a staged fit
             two_component_trial (tried, adopted, reason, failed_gates, rms).
-        exposure (dict | None): ``{"days", "nsub"}`` actually used, or None.
+        exposure (dict | None): How the exposure was averaged
+            (``EBModel.exposure_settings``), or None. ``{"days", "nsub"}`` is the older
+            average in magnitudes; such a solution is still evaluated that way.
         provenance (dict): data_id, epoch_jd, period_input_days, package_version.
         schema_version (int): Version of the serialised layout.
     """
@@ -106,9 +111,15 @@ class ModelSolution:
         spec = self.config.model
         extra = {}
         if self.exposure is not None:
+            if self.exposure.get("nsub") is not None:
+                logger.warning(
+                    "this solution was fitted with the older exposure average, in magnitudes; "
+                    "it is evaluated the same way. Fit again for the average in flux."
+                )
             extra = dict(
                 exposure_days=self.exposure["days"],
-                nsub=self.exposure["nsub"],
+                nsub=self.exposure.get("nsub"),
+                exposure_grid=self.exposure.get("grid"),
                 period_days=self.provenance["period_input_days"],
             )
         return EBModel(

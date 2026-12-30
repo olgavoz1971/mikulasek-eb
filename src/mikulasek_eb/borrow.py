@@ -38,7 +38,7 @@ import numpy as np
 from .api import FitOutput, validate_lightcurve
 from .config import Config, DataSetup
 from .errors import ConfigError, InvalidLightCurve
-from .exposure import suggest_nsub
+from .exposure import suggest_grid
 from .fitting import fit_global
 from .model import PROFILES, EBModel
 from .solution import ModelSolution, package_version, plain
@@ -205,8 +205,8 @@ def fit_borrowed(
         model = EBModel(spec.profile, spec.harmonics, spec.ocon, spec.kterm)
         exposure = None
     else:
-        fwhm_days = _narrowest_fwhm_cycles(spec.profile, reference.p) * period
-        nsub = data.exposure_nsub or suggest_nsub(data.exposure_days, fwhm_days)
+        fwhm = _narrowest_fwhm_cycles(spec.profile, reference.p)
+        nsub = data.exposure_nsub
         model = EBModel(
             spec.profile,
             spec.harmonics,
@@ -215,13 +215,10 @@ def fit_borrowed(
             exposure_days=data.exposure_days,
             nsub=nsub,
             period_days=period,
+            exposure_grid=None if nsub else suggest_grid(data.exposure_days / period, fwhm),
         )
-        exposure = dict(days=data.exposure_days, nsub=nsub)
-        logger.info(
-            "borrowed fit: exposure %.1f s in %d sub-samples",
-            86400.0 * data.exposure_days,
-            nsub,
-        )
+        exposure = model.exposure_settings()
+        logger.info("borrowed fit: exposure average %s", exposure)
     seg = (
         None
         if data.gap_split_days is None

@@ -82,13 +82,19 @@ def test_fwhm_matches_the_closed_form():
     assert validity.component_fwhm(model, comp) == pytest.approx(exact, rel=2e-3)
 
 
-def test_spike_narrower_than_the_sub_step_is_not_converged():
-    """A spike narrower than the exposure sub-step gives a comb and is refused."""
-    period = 0.87
-    model = EBModel(harmonics=(), exposure_days=0.0167, nsub=21, period_days=period)
+@pytest.mark.parametrize("settings", [dict(nsub=21), dict(exposure_grid=8000)])
+def test_spike_narrower_than_the_sub_step_is_not_converged(settings):
+    """A spike narrower than a step of the exposure average is refused."""
+    model = EBModel(harmonics=(), exposure_days=0.0167, period_days=0.87, **settings)
+    needle = {**NORMAL, "A1": -20.0, "D1": 5e-6, "G1": 1.0}
     spike = {**NORMAL, "A1": 40.0, "D1": 0.055, "G1": 1e-5}
-    assert validity._exposure_reason(model, spike, 0.012) is not None
+    assert validity._exposure_reason(model, needle, 0.012) is not None
+    if "nsub" in settings:
+        assert validity._exposure_reason(model, spike, 0.012) is not None
     assert validity._exposure_reason(model, NORMAL, 0.012) is None
+    # Whatever the average gives, the shape limits refuse both.
+    for p in (needle, spike):
+        assert validity.limit_reasons(model, p, 0.5, 0.0167 / 0.87)
 
 
 def _synthetic(seed=3):

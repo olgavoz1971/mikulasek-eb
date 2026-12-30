@@ -1,8 +1,8 @@
-"""Exposure time helpers: estimate it from the cadence and choose the sub-sampling.
+"""Exposure time helpers: estimate it from the cadence and choose the phase grid.
 
-The exposure integration itself is done by ``EBModel(exposure_days=..., nsub=...,
-period_days=...)``: the model is averaged over the exposure, which is what an
-integrating detector records (a boxcar in time). The paper does not include it.
+The exposure integration itself is done by ``EBModel(exposure_days=..., period_days=...)``:
+the flux of the model is averaged over the exposure, which is what an integrating detector
+records (a boxcar in time). The paper does not include it.
 
 The exposure of a given mission or survey (for example the TESS duty cycle) is a rule of
 that survey. It lives in the survey adapter, not here. The core takes the exposure as a
@@ -23,14 +23,12 @@ MIN_REGULAR_FRACTION = 0.5
 # Relative tolerance for "agrees with the median cadence".
 CADENCE_RELATIVE_TOL = 0.1
 
-# Largest sub-exposure step in units of the eclipse FWHM (midpoint-rule accuracy).
-MAX_STEP_OVER_FWHM = 0.25
-
-# Fewest sub-samples. The midpoint rule with n samples captures a fraction 1 - 1/n^2 of the
-# leading smearing term (texp^2/24) F'', but with only 5 samples the sharp bottom of a
-# profile with G < 1 shows as visible corners in the template (up to 4 mmag on NSV 807 at
-# 30 min), so 21 samples are used to keep the template smooth.
-MIN_NSUB = 21
+# Phase grid of the average in flux: fewest steps per cycle, fewest steps in one exposure and
+# in one FWHM, and the most steps. The error is below about 0.02 mmag for normal eclipses.
+MIN_GRID = 8000
+STEPS_PER_EXPOSURE = 10
+STEPS_PER_FWHM = 50
+MAX_GRID = 200000
 
 
 def estimate_cadence_days(t: np.ndarray) -> float:
@@ -91,23 +89,23 @@ def estimate_exposure_days(t: np.ndarray, duty_cycle: float = 1.0) -> float:
     return exposure
 
 
-def suggest_nsub(exposure_days: float, fwhm_days: float) -> int:
-    """Number of sub-exposure samples so the midpoint rule resolves the eclipse.
-
-    The step ``exposure / nsub`` is kept below ``MAX_STEP_OVER_FWHM`` of the FWHM, and
-    at least ``MIN_NSUB`` samples are used: even an exposure well below the FWHM biases the
-    shape by about (exposure / D)^2 / 24 of the depth, which is not negligible.
+def suggest_grid(exposure_cycles: float, fwhm_cycles: float | None = None) -> int:
+    """Steps per cycle of the phase grid on which the flux of the model is integrated.
 
     Args:
-        exposure_days (float): Exposure time (days).
-        fwhm_days (float): Eclipse full width at half depth (days).
+        exposure_cycles (float): Exposure time divided by the period.
+        fwhm_cycles (float | None): Width of the narrowest eclipse at half depth (cycles).
 
     Returns:
-        int: Number of sub-samples, at least ``MIN_NSUB``.
+        int: Even number between ``MIN_GRID`` and ``MAX_GRID``; even, so that both eclipse
+        centres are grid points.
 
     Raises:
         ValueError: If an argument is not positive.
     """
-    if not (exposure_days > 0 and fwhm_days > 0):
-        raise ValueError("exposure_days and fwhm_days must be positive.")
-    return max(MIN_NSUB, int(np.ceil(exposure_days / (MAX_STEP_OVER_FWHM * fwhm_days))))
+    if not exposure_cycles > 0 or (fwhm_cycles is not None and not fwhm_cycles > 0):
+        raise ValueError("The exposure and the FWHM must be positive.")
+    steps = STEPS_PER_EXPOSURE / exposure_cycles
+    if fwhm_cycles is not None:
+        steps = max(steps, STEPS_PER_FWHM / fwhm_cycles)
+    return 2 * int(np.ceil(np.clip(steps, MIN_GRID, MAX_GRID) / 2))

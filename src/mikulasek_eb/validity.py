@@ -351,9 +351,9 @@ def _core_reasons(res: np.ndarray, th: np.ndarray, g: dict, noise: float) -> lis
 def _exposure_reason(model: EBModel, p: dict, noise: float) -> str | None:
     """Check that the exposure integral has converged.
 
-    The template is evaluated with ``nsub`` and with ``4 nsub`` sub-samples on a fine
-    phase grid. A spike narrower than the sub-step gives a comb that differs between the
-    two.
+    The template is evaluated with the phase grid of the model (or with ``nsub`` for the
+    older average in magnitudes) and with one ``SUBSAMPLE_FACTOR`` times finer. A spike
+    narrower than a step gives a different result on the two.
 
     Args:
         model (EBModel): Model with exposure integration.
@@ -365,22 +365,24 @@ def _exposure_reason(model: EBModel, p: dict, noise: float) -> str | None:
     """
     if model.exposure_days is None or model.nsub == 1:
         return None
+    name = "exposure_grid" if model.nsub is None else "nsub"
+    steps = getattr(model, name)
     fine = EBModel(
         profile=model.profile,
         harmonics=model.harmonics,
         ocon=model.ocon,
         kterm=model.kterm,
         exposure_days=model.exposure_days,
-        nsub=SUBSAMPLE_FACTOR * model.nsub,
         period_days=model.period_days,
+        **{name: SUBSAMPLE_FACTOR * steps},
     )
     grid = np.linspace(-0.5, 0.5, FINE_GRID_N)
     with np.errstate(all="ignore"):
         diff = float(np.max(np.abs(model(grid, p) - fine(grid, p))))
     if not np.isfinite(diff) or diff > noise:
         return (
-            f"the exposure integral has not converged: nsub={model.nsub} and "
-            f"{SUBSAMPLE_FACTOR * model.nsub} differ by {diff:.4g} mag (noise {noise:.4g} mag)"
+            f"the exposure integral has not converged: {name}={steps} and "
+            f"{SUBSAMPLE_FACTOR * steps} differ by {diff:.4g} mag (noise {noise:.4g} mag)"
         )
     return None
 

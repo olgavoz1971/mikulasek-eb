@@ -86,8 +86,9 @@ class DataSetup:
             (days); None means one baseline for the whole series.
         exposure_days (float | None): Exposure time (days) for exposure integration of
             the model (extension, not in the paper); None means instantaneous samples.
-        exposure_nsub (int | None): Sub-exposure samples; None chooses from the exposure
-            and the folded FWHM (``exposure.suggest_nsub``).
+        exposure_nsub (int | None): None averages the flux of the model
+            (``EBModel``). A number gives the average used before 2026-12-30, in
+            magnitudes, over this many samples per exposure.
     """
 
     baseline_order: int

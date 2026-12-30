@@ -60,7 +60,9 @@
 - **The paper's own remedy (found on re-reading).** Sect. 4.1.1: "in EBs with totalities we see that the bottoms of their occultations are flat whilst transits are convex. It can be described by introducing different parameters C1, C2 (see the case of EK Com in Table 1, Fig. 2)". So the first step for a flat bottom is separate C1 and C2, before this extension. The TESS EK Com fit with separate C1 and C2 lowers the rms from 8.5 to 6.2 mmag (section 7) but about 20 mmag residuals stay on the primary walls, so the extension is not made redundant by it. Whether the author has published a further remedy is still open.
 
 ### 2.1b Exposure-time integration ➕ (2026-10-30)
-- **What.** `EBModel(exposure_days=..., nsub=..., period_days=...)` averages the model over the exposure (a boxcar in time, midpoint rule with `nsub` samples). `FitConfig(exposure_days=..., exposure_nsub=...)` passes it to the pipeline. `mikulasek_eb.exposure` has `estimate_cadence_days`, `estimate_exposure_days(t, duty_cycle)` and `suggest_nsub(exposure, fwhm)` (at least 5 samples, sub-step below a quarter of the FWHM).
+- **What.** `EBModel(exposure_days=..., period_days=...)` averages the flux of the model over the exposure (a boxcar in time), because a detector adds flux. `FitConfig(exposure_days=...)` passes it to the pipeline. `mikulasek_eb.exposure` has `estimate_cadence_days`, `estimate_exposure_days(t, duty_cycle)` and `suggest_grid(exposure, fwhm)`.
+- **How (since 2026-12-30).** The model is calculated once on a uniform phase grid of one cycle, converted to flux and integrated with the trapezoidal rule. The mean over an exposure is the difference of this running integral at the two ends of the exposure, divided by its length. The grid has at least 8000 steps, 10 per exposure and 50 per FWHM (our choice), at most 200000, and stays the same during a fit. Largest error on normal eclipses: 0.02 mmag.
+- **Before.** Magnitudes were averaged over `nsub` samples per exposure. For an eclipse that is sharp or shorter than the exposure this was wrong by up to 10 mmag. `exposure_nsub` still gives this average, and stored solutions that have `nsub` are evaluated with it, with a warning.
 - **Why.** Narrow eclipses on a long cadence are smeared; without integration D is biased wide. Synthetic test: only the integrating fit recovers D.
 - **Exposure value.** There is no standard annotation for it in VOTable time series, so it is a user parameter or a cadence-based estimate (duty cycle 1 is the upper limit; TESS integrates for less than the cadence). TODO in `exposure.py`: ask for a public `volightcurve` method that returns the exposure time when the data carry it.
 - **EK Com (sector 49, 10 min), pipeline fit, C1 = 0:** rms 5.89 mmag without integration, 5.90 with exposure 0.8 x cadence and 5.91 with 1.0 x cadence. The ~20 mmag wall residuals are therefore **not** explained by exposure smearing (hypothesis refuted). D moves from 0.0533 to 0.0523 and Gamma from 1.63 to 1.72 (paper 0.052 and 1.7), which may be a coincidence because the fit quality does not improve.
@@ -230,7 +232,7 @@ visual choice of profile. See `feature_spec.md`, section 12.
 ## 10. TESS exposure and template smoothness (2026-10-30)
 
 - **Exposure.** For every TESS cadence except 20 s the effective exposure is 0.8 of the cadence (onboard cosmic-ray mitigation, for example 480 s at a 600 s cadence); at 20 s it is the full cadence. This is a mission property that holds for SPOC, QLP and full-frame light curves. `tess_exposure_days` implements it; the features record the rule as `exposure_source` ("TESS: 0.8 x cadence"). Non-TESS data need an explicit exposure.
-- **Sub-samples.** The exposure average is a midpoint sum over `nsub` samples. With the old minimum of 5 the sharp bottom of a profile with G < 1 produced visible corners in the template (up to 4 mmag at 30 min on NSV 807). The minimum is now 21; the template error against `nsub = 401` is 0.11 mmag. The fit rms barely changed (4.27 to 4.24 mmag), so earlier fits were not materially wrong.
+- **Sub-samples (the average before 2026-12-30, see 2.1b).** The exposure average was a midpoint sum over `nsub` samples. With the old minimum of 5 the sharp bottom of a profile with G < 1 produced visible corners in the template (up to 4 mmag at 30 min on NSV 807). The minimum is now 21; the template error against `nsub = 401` is 0.11 mmag. The fit rms barely changed (4.27 to 4.24 mmag), so earlier fits were not materially wrong.
 - **Remaining corners.** A V-shaped minimum smeared by a boxcar becomes flat with corners at plus and minus half the exposure; that is the model, not numerical noise.
 - **Check.** AA And: 30-min borrowed timings minus 2-min timings, primary mean 0.8 s with scatter 1.7 s, secondary mean 0.7 s with scatter 5.8 s (before: 0.7 and 1.9 s, 0.7 and 5.8 s).
 
@@ -261,7 +263,7 @@ The checks, in `validity.py`:
 | Curvature C | outside −0.6 to 0.3 | Warning only. |
 | rms / out-of-eclipse noise | above 1.5 | Warning only. |
 | Rank-deficient Jacobian | | Warning only. The parameter errors are unreliable. |
-| Exposure integral | the model at `nsub` and at `4 nsub`, on 4001 phases, differ by more than the noise | `unresolved`. |
+| Exposure integral | the model with its phase grid and with one 4 times finer (or `nsub` and `4 nsub`), on 4001 phases, differ by more than the noise | `unresolved`. |
 | Eclipse core | mean residual inside half a data-FWHM of each minimum, at least 3 points, within the larger of 0.2 of the folded depth and 5 standard errors | `unresolved`. |
 
 A value within a small tolerance of an edge counts as on that edge. A bound violation outranks an unresolved check.

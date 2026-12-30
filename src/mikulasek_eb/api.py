@@ -176,11 +176,7 @@ def solution_from_pipeline(
     if result.verdict is None:
         raise ValueError("The pipeline result has no fit verdict.")
     stats.update(result.verdict.to_stats())
-    exposure = (
-        None
-        if model.exposure_days is None
-        else dict(days=model.exposure_days, nsub=model.nsub)
-    )
+    exposure = model.exposure_settings()
     solution = ModelSolution(
         config=result.config,
         params=plain(adopted.p),

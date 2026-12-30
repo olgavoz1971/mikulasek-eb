@@ -36,7 +36,7 @@ The default solver is Levenberg-Marquardt, with no bounds while it runs. The fin
 | Depth of every copy | between 0 and twice the robust range of the data (the second component may be negative, same size limit) | `bound-active` |
 | Full width at half depth of every copy, measured on a fine grid | at most 0.5 cycles, at least half the exposure in phase | `bound-active` |
 | Template against the data inside each eclipse core | mean residual below 0.2 of the folded depth, or within 5 standard errors | `unresolved` |
-| Exposure integral, `nsub` against `4 nsub` | difference on a fine phase grid below the noise | `unresolved` |
+| Exposure integral, phase grid against one 4 times finer | difference on a fine phase grid below the noise | `unresolved` |
 | Curvature C | outside -0.6 to 0.3 | warning only |
 | Jacobian rank | deficient | warning only |
 

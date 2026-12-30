@@ -9,7 +9,7 @@ from mikulasek_eb import EBModel, phase
 from mikulasek_eb.exposure import (
     estimate_cadence_days,
     estimate_exposure_days,
-    suggest_nsub,
+    suggest_grid,
 )
 from mikulasek_eb.fitting import fit_global
 
@@ -117,10 +117,60 @@ def test_cadence_and_exposure_estimates():
         estimate_cadence_days(np.array([0.0, 1.0]))
 
 
-def test_suggest_nsub():
-    """The sub-step stays below a quarter of the FWHM, with a floor of 21 samples."""
-    assert suggest_nsub(10.0 / 1440.0, 0.05) == 21
-    assert suggest_nsub(10.0 / 1440.0, 0.0069) == 21
-    assert suggest_nsub(10.0 / 1440.0, 0.0010) == 28
+def test_suggest_grid():
+    """At least 8000 steps, 10 per exposure and 50 per FWHM, even, with an upper limit."""
+    assert suggest_grid(0.05) == 8000
+    assert suggest_grid(0.0005) == 20000
+    assert suggest_grid(0.05, 0.003) == 16668
+    assert suggest_grid(1e-9) == 200000
     with pytest.raises(ValueError):
-        suggest_nsub(0.0, 0.01)
+        suggest_grid(0.0)
+    with pytest.raises(ValueError):
+        suggest_grid(0.05, 0.0)
+
+
+SECOND = dict(A1b=0.2, D1b=0.004, G1b=3.0)
+
+
+@pytest.mark.parametrize(
+    "profile, exposure, period, change",
+    [
+        (3, 480.0, 0.34, dict(D1=0.09, G1=1.0)),  # contact
+        (1, 96.0, 2.8, dict(D1=0.012, G1=0.6)),  # detached, short exposure
+        (1, 1440.0, 0.5, dict(D1=0.012, G1=0.6)),  # exposure longer than the eclipse
+        (1, 1440.0, 1.5, dict(D1=0.012, G1=6.0)),  # flat bottom
+        (1, 480.0, 1.3, dict(D1=0.02, G1=2.0, **SECOND)),  # second component
+    ],
+)
+def test_average_is_the_mean_flux(profile, exposure, period, change):
+    """The model agrees with a dense average of the flux over every exposure."""
+    p = {**TRUE_PARAMS, "H2": 0.05, "S1": 0.01, **change}
+    plain = EBModel(profile, (2,), True)
+    model = EBModel(profile, (2,), True, exposure_days=exposure / 86400, period_days=period)
+    theta = np.concatenate((np.linspace(-0.06, 0.06, 61), np.linspace(0.4, 0.6, 21)))
+    window = ((np.arange(20001) + 0.5) / 20001 - 0.5) * exposure / 86400 / period
+    flux = np.array([np.mean(10 ** (-0.4 * plain(x + window, p))) for x in theta])
+    assert np.allclose(model(theta, p), -2.5 * np.log10(flux), rtol=0, atol=5e-5)
+    # The same in any cycle, and after a call with other parameters.
+    model(theta, dict(p, A1=0.1))
+    assert np.allclose(model(theta + 40.0, p), model(theta, p), rtol=0, atol=1e-9)
+
+
+def test_stored_settings_give_the_same_model():
+    """A solution keeps the way of averaging: flux now, magnitudes for older ones."""
+    base = dict(exposure_days=0.02, period_days=0.5)
+    assert EBModel(**base).exposure_settings() == dict(days=0.02, average="flux", grid=8000)
+    assert EBModel(**base, nsub=21).exposure_settings() == dict(days=0.02, nsub=21)
+    assert EBModel().exposure_settings() is None
+    with pytest.raises(ValueError):
+        EBModel(**base, nsub=21, exposure_grid=8000)
+    with pytest.raises(ValueError):
+        EBModel(**base, exposure_grid=8001)
+
+
+def test_runaway_parameters_stay_finite():
+    """Depths of thousands of magnitudes, of either sign, do not overflow."""
+    model = EBModel(1, (), exposure_days=0.0167, period_days=0.34)
+    theta = np.linspace(-0.5, 0.5, 501)
+    for depth in (5000.0, -5000.0):
+        assert np.all(np.isfinite(model(theta, dict(TRUE_PARAMS, A1=depth))))
