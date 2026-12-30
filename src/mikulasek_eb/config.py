@@ -127,7 +127,7 @@ class FitPolicy:
             ``bound-active``, ``select_model`` fits that same candidate again
             with the trust-region solver. The default is True. Starting with
             the trust-region solver stays off.
-        keep_curvature (bool): Profile 1 only. Keep the curvature C free. The
+        keep_curvature (bool): Profile 1 only, the only one with C; the others never fit it. Keep the curvature C free. The
             default is False: the staged fit sets C1 = C2 = 0 when C1 is weak
             (under 3 sigma) or when D or Gamma has a relative error above 0.1.
             With True that step is skipped, and C1 and C2 are freed with D2

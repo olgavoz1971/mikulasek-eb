@@ -17,6 +17,13 @@
   with the trust-region solver when `retry_bound_active` is true. A stored configuration without
   this key is read as `None` and keeps its hash; the hash of a new default configuration changes.
 
+- **Profiles 2 to 4 no longer fit the curvature C.** They have no C, but the staged fit freed
+  C1 (and C2) for them, and rounding decided whether these dummy parameters stayed. Each one
+  added ln(n_eff) to the BIC, together up to 20 for a 120 s TESS sector, which could change a
+  close choice between models. Affected: the BIC, the number of parameters and the choice of
+  fits with profiles 2 to 4. A fit of profile 1 whose error of C1 cannot be calculated now also
+  drops C.
+
 ### Faster
 
 - `select_model` and `tiered_search` do each identical global fit once (module `reuse`). About

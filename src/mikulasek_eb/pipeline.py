@@ -16,7 +16,7 @@ from .tuning import (
     out_of_eclipse_mask,
     residuals,
 )
-from .model import EBModel
+from .model import EBModel, PROFILE_SHAPE
 from .extensions import (
     _fold_phase_from_t0,
     _two_component_timing_ok,
@@ -355,27 +355,37 @@ def run_staged_fit(
     report_fit("2 best multi-start", r2, nf)
     notify("multi-start", 0.35)
 
-    r3 = fit_global(
-        t_mjd,
-        mag,
-        sig,
-        model,
-        complete_template(r2.p, model),
-        ["A1", "A2", "D1", "G1", "C1"] + hnames,
-        r2.ephem,
-        free_ephem,
-        seg=seg,
-        order=order,
-        bounds=bounds,
-        max_evaluations=config.max_evaluations,
-    )
-    report_fit("3 add C1", r3, nf)
+    # Only profile 1 has the curvature C. In the others it would be a dummy parameter that
+    # still counts in the BIC.
+    r3 = None
+    keep_c = False
+    if "C" in PROFILE_SHAPE[config.profile]:
+        r3 = fit_global(
+            t_mjd,
+            mag,
+            sig,
+            model,
+            complete_template(r2.p, model),
+            ["A1", "A2", "D1", "G1", "C1"] + hnames,
+            r2.ephem,
+            free_ephem,
+            seg=seg,
+            order=order,
+            bounds=bounds,
+            max_evaluations=config.max_evaluations,
+        )
+        report_fit("3 add C1", r3, nf)
+        d_rel = r3.err["D1"] / abs(r3.p["D1"])
+        g_rel = r3.err["G1"] / abs(r3.p["G1"])
+        # Written so that an error that could not be calculated (nan) does not keep C.
+        c1_supported = (
+            abs(r3.p["C1"]) >= 3.0 * r3.err["C1"] and d_rel <= 0.10 and g_rel <= 0.10
+        )
+        keep_c = config.keep_curvature or c1_supported
+        if not keep_c:
+            logger.info("Fix C1=C2=0 (weak C1 or large D/G errors).")
     notify("curvature C1", 0.5)
-    d_rel = r3.err["D1"] / abs(r3.p["D1"])
-    g_rel = r3.err["G1"] / abs(r3.p["G1"])
-    c1_weak = abs(r3.p["C1"]) < 3.0 * r3.err["C1"]
-    if not config.keep_curvature and (c1_weak or d_rel > 0.10 or g_rel > 0.10):
-        logger.info("Fix C1=C2=0 (weak C1 or large D/G errors).")
+    if not keep_c:
         p_fix = complete_template(r2.p, model)
         p_fix["C1"] = 0.0
         p_fix["C2"] = 0.0
