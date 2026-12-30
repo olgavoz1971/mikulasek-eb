@@ -15,6 +15,13 @@
   the stop test was too loose. The returned M0 is still in MJD. Results can change, most for
   poorly determined fits: EK Com rms 6.2 to 5.86 mmag. A contact star can lose a profile 1
   solution that was only an early stop: XY Boo, whose real minimum is a run-away.
+- **New acceptance rule of the second profile component.** The best solution is accepted if at
+  least 3 of 6 fits, restarted from it with a changed shape, return to it
+  (`extensions.confirm_two_component`, `FitPolicy.two_comp_min_returning_restarts`). Before, two
+  of the 4 first starts had to agree, and good solutions were refused. A second component
+  outside the limits of the `bound-active` status is refused and the single profile is kept;
+  before, the whole fit became `bound-active`. The other checks are unchanged. A stored
+  configuration without the new key keeps the older rule of the starts and its hash.
 - **Limit of evaluations.** New `FitPolicy.max_evaluations`, default 2000; before, the limit was
   that of scipy, 100 n (n + 1) for n parameters. A fit that reaches it returns its best
   parameters with `success` False and a `stop_note`; before, it raised `FitDidNotConverge`.

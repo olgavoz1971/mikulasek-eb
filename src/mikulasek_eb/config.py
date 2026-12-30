@@ -43,6 +43,8 @@ MIN_POINTS_EACH_SIDE = 2
 # Levenberg-Marquardt: evaluations of the model allowed in one global fit. Most fits need 100
 # to 200; the default limit of scipy is 100 n (n + 1). Our choice.
 MAX_EVALUATIONS = 2000
+# Second profile component: restarts, of 6, that must return to the best solution. Our choice.
+MIN_RETURNING_RESTARTS = 3
 # Whole-cycle timing: smallest observed fraction of a cycle, and the longest gap (in
 # sampling steps) that still counts as observed. Our heuristics, not from the paper.
 MIN_CYCLE_COVERAGE = 0.95
@@ -52,6 +54,8 @@ MAX_UNCOUNTED_GAP = 2.5
 BALANCE_RATIO = 1.0 / 3.0
 
 # Fields that are tuples in Python and lists in JSON.
+# Policy keys added later: a stored policy without them was used with the older behaviour.
+_NONE_IF_MISSING = ("max_evaluations", "two_comp_min_returning_restarts")
 _TUPLE_FIELDS = {"harmonics", "gamma_starts", "two_comp_eclipses", "local_windows"}
 
 
@@ -115,6 +119,12 @@ class FitPolicy:
         primary_a2_over_a1_min_ratio (float): Warn that P may be P/2 if A1 < ratio * A2.
         two_comp_min_rms_gain_frac (float): Acceptance: fractional rms improvement.
         two_comp_min_agreeing_starts (int): Acceptance: starts agreeing with the best chi2.
+            Used only when ``two_comp_min_returning_restarts`` is None.
+        two_comp_min_returning_restarts (int | None): Acceptance: of the
+            6 fits restarted from the best solution with its shape changed by 20 percent
+            (``extensions.confirm_two_component``), how many must return to it. None is the
+            older rule, ``two_comp_min_agreeing_starts``. A stored policy without this key
+            is read as None, and None is not written, so its hash does not change.
         two_comp_max_rel_err (float): Acceptance: largest relative parameter error.
         two_comp_rel_err_scope (str): ``all`` applies that limit to both components.
             ``core`` applies it only to the narrower one. The default is ``all``.
@@ -154,6 +164,7 @@ class FitPolicy:
     primary_a2_over_a1_min_ratio: float = 1.2
     two_comp_min_rms_gain_frac: float = 0.25
     two_comp_min_agreeing_starts: int = 2
+    two_comp_min_returning_restarts: int | None = MIN_RETURNING_RESTARTS
     two_comp_max_rel_err: float = 0.5
     two_comp_rel_err_scope: str = "all"
     two_comp_eclipses: tuple = (1,)
@@ -228,6 +239,7 @@ class FitConfig:
     primary_a2_over_a1_min_ratio: float = 1.2
     two_comp_min_rms_gain_frac: float = 0.25
     two_comp_min_agreeing_starts: int = 2
+    two_comp_min_returning_restarts: int | None = MIN_RETURNING_RESTARTS
     two_comp_max_rel_err: float = 0.5
     two_comp_rel_err_scope: str = "all"
     two_comp_eclipses: tuple = (1,)
@@ -361,6 +373,9 @@ class Config:
             raise ConfigError("two_comp_rel_err_scope must be 'all' or 'core'.")
         if p.two_comp_min_agreeing_starts < 1:
             raise ConfigError("two_comp_min_agreeing_starts must be >= 1.")
+        n = p.two_comp_min_returning_restarts
+        if n is not None and (isinstance(n, bool) or n not in range(1, 7)):
+            raise ConfigError("two_comp_min_returning_restarts must be 1 to 6 or None.")
         if not p.two_comp_eclipses or not set(p.two_comp_eclipses) <= {1, 2}:
             raise ConfigError("two_comp_eclipses must be a non-empty subset of {1, 2}.")
         wmax = MAX_OVERLAP_WINDOW if t.allow_overlapping_windows else MAX_WINDOW
@@ -402,8 +417,9 @@ class Config:
             return {k: (list(v) if isinstance(v, tuple) else v) for k, v in out.items()}
 
         policy = plain(self.policy)
-        if policy["max_evaluations"] is None:
-            del policy["max_evaluations"]
+        for key in _NONE_IF_MISSING:
+            if policy[key] is None:
+                del policy[key]
         return dict(
             schema_version=self.schema_version,
             model=plain(self.model),
@@ -444,8 +460,8 @@ class Config:
             if required not in data:
                 raise ConfigError(f"Missing required layer {required!r}.")
         policy = data.get("policy", {})
-        if isinstance(policy, dict) and policy and "max_evaluations" not in policy:
-            policy = dict(policy, max_evaluations=None)
+        if isinstance(policy, dict) and policy:
+            policy = {**dict.fromkeys(_NONE_IF_MISSING), **policy}
         cfg = cls(
             model=_layer_from_dict(ModelSpec, data["model"], "model"),
             data=_layer_from_dict(DataSetup, data["data"], "data"),

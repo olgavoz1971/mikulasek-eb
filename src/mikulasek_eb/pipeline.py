@@ -20,6 +20,7 @@ from .model import EBModel, PROFILE_SHAPE
 from .extensions import (
     _fold_phase_from_t0,
     _two_component_timing_ok,
+    confirm_two_component,
     eclipse_reweighted_sigma,
     refine_two_component,
     two_component_degenerate,
@@ -29,7 +30,7 @@ from .config import Config, FitConfig
 from .errors import ConfigError, InvalidLightCurve, NoValidSolution
 from .exposure import suggest_nsub
 from .fitting import fit_global
-from .validity import FitVerdict, amplitude_scale, assess_fit, shape_bounds
+from .validity import FitVerdict, amplitude_scale, assess_fit, limit_reasons, shape_bounds
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +94,40 @@ def _rel_err_names(parameters: dict, scope: str) -> tuple[str, tuple[str, ...]]:
     raise ConfigError(f"two_comp_rel_err_scope must be 'all' or 'core', got {scope!r}.")
 
 
+def _second_component_failures(r_two, *, r_single, model, config, amp_scale) -> list[str]:
+    """Checks of a two-component solution that need no further fit.
+
+    Args:
+        r_two (FitResult): Two-component fit.
+        r_single (FitResult): Single-component fit.
+        model (EBModel): Model.
+        config (FitConfig): Thresholds.
+        amp_scale (float): ``amplitude_scale`` of the data (mag).
+
+    Returns:
+        list[str]: One sentence per failed check; empty if all passed.
+    """
+    failed = []
+    rms_gain = 1.0 - r_two.rms / r_single.rms
+    if not (config.force_two_component or rms_gain >= config.two_comp_min_rms_gain_frac):
+        failed.append(f"rms gain {rms_gain:.3f} below {config.two_comp_min_rms_gain_frac}")
+    if not all(r_two.p[k] > 0 for k in ("D1", "G1", "D1b", "G1b")):
+        failed.append("a width or Gamma is not positive")
+    limit = config.two_comp_max_rel_err
+    _, names = _rel_err_names(r_two.p, config.two_comp_rel_err_scope)
+    rel = {k: r_two.err[k] / abs(r_two.p[k]) if k in r_two.err else np.nan for k in names}
+    over = [f"{k}={v:.2f}" for k, v in rel.items() if not v < limit]
+    if over:
+        failed.append(f"relative error above {limit}: {', '.join(over)}")
+    if two_component_degenerate(r_two.p, 1, r_single.p["A1"]):
+        failed.append("degenerate amplitudes")
+    exposure_phase = (
+        None if model.exposure_days is None else model.exposure_days / model.period_days
+    )
+    failed += limit_reasons(model, r_two.p, amp_scale, exposure_phase)
+    return failed
+
+
 def _two_component_record(
     *,
     tried: bool,
@@ -105,6 +140,7 @@ def _two_component_record(
     timing_ok: bool | None = None,
     rel_err_scope: str = "all",
     rel_err_on: str = "",
+    restarts_returned: int | None = None,
 ) -> dict:
     """Record the second-component trial. The record decides nothing.
 
@@ -122,6 +158,8 @@ def _two_component_record(
             agreed. A disagreement is recorded and does not by itself reject.
         rel_err_scope (str): ``all`` or ``core``.
         rel_err_on (str): Which parameters the relative-error gate used.
+        restarts_returned (int | None): Of 6 restarts, how many returned to the solution.
+            None when they were not run, because another gate failed or by the older rule.
 
     Returns:
         dict: JSON-serialisable record.
@@ -137,6 +175,7 @@ def _two_component_record(
         timing_ok=timing_ok,
         rel_err_scope=rel_err_scope,
         rel_err_on=rel_err_on,
+        restarts_returned=restarts_returned,
     )
 
 
@@ -538,41 +577,40 @@ def run_staged_fit(
             n_agree = int(
                 np.sum(np.abs(np.asarray(ok_chi) - r_two.chi2) / r_two.chi2 < 0.01)
             )
+            checks = dict(
+                r_single=r_single, model=model, config=config, amp_scale=amp_scale
+            )
+            failed_gates = _second_component_failures(r_two, **checks)
+            returned = None
+            if config.two_comp_min_returning_restarts is None:
+                if n_agree < config.two_comp_min_agreeing_starts:
+                    failed_gates.append(
+                        f"agreeing starts {n_agree} below {config.two_comp_min_agreeing_starts}"
+                    )
+            elif not failed_gates:
+                # The restarts take time, so they run only if nothing else failed. They can
+                # find a better solution, which must pass the other checks too.
+                r_two, returned = confirm_two_component(
+                    t_work,
+                    mag_work,
+                    sig_work,
+                    model,
+                    r_two,
+                    seg=seg_work,
+                    order=order,
+                    eclipses=config.two_comp_eclipses,
+                    bounds=bounds,
+                    max_evaluations=config.max_evaluations,
+                )
+                failed_gates = _second_component_failures(r_two, **checks)
+                if returned < config.two_comp_min_returning_restarts:
+                    failed_gates.append(
+                        f"restarts that return {returned} below "
+                        f"{config.two_comp_min_returning_restarts}"
+                    )
+            check123 = not failed_gates
             rms_gain = 1.0 - r_two.rms / r_single.rms
             rel_label, rel_names = _rel_err_names(r_two.p, config.two_comp_rel_err_scope)
-            rel = {k: r_two.err[k] / abs(r_two.p[k]) for k in rel_names if k in r_two.err}
-            deg = two_component_degenerate(r_two.p, 1, r_single.p["A1"])
-            pos = all(r_two.p[k] > 0 for k in ("D1", "G1", "D1b", "G1b"))
-            rel_ok = len(rel) == len(rel_names) and all(
-                v < config.two_comp_max_rel_err for v in rel.values()
-            )
-            failed_gates = []
-            if not (config.force_two_component or rms_gain >= config.two_comp_min_rms_gain_frac):
-                failed_gates.append(
-                    f"rms gain {rms_gain:.3f} below {config.two_comp_min_rms_gain_frac}"
-                )
-            if n_agree < config.two_comp_min_agreeing_starts:
-                failed_gates.append(
-                    f"agreeing starts {n_agree} below {config.two_comp_min_agreeing_starts}"
-                )
-            if not pos:
-                failed_gates.append("a width or Gamma is not positive")
-            if not rel_ok:
-                over = [
-                    f"{k}={v:.2f}" for k, v in rel.items() if v >= config.two_comp_max_rel_err
-                ]
-                failed_gates.append(
-                    f"relative error above {config.two_comp_max_rel_err}: {', '.join(over)}"
-                )
-            if deg:
-                failed_gates.append("degenerate amplitudes")
-            check123 = (
-                (config.force_two_component or rms_gain >= config.two_comp_min_rms_gain_frac)
-                and n_agree >= config.two_comp_min_agreeing_starts
-                and pos
-                and rel_ok
-                and not deg
-            )
             timing_ok, timing_msg = _two_component_timing_ok(
                 t_work,
                 mag_work,
@@ -592,9 +630,10 @@ def run_staged_fit(
                 np.array2string(b2["primary"], precision=2),
             )
             logger.info(
-                "  rms gain=%.1f%% agree_starts=%s check123=%s timing_ok=%s",
+                "  rms gain=%.1f%% agree_starts=%s returned=%s check123=%s timing_ok=%s",
                 100 * rms_gain,
                 n_agree,
+                returned,
                 check123,
                 timing_ok,
             )
@@ -619,6 +658,7 @@ def run_staged_fit(
                 rms_gain=float(rms_gain), timing_ok=bool(timing_ok),
                 rel_err_scope=config.two_comp_rel_err_scope,
                 rel_err_on=f"{rel_label}: {', '.join(rel_names)}",
+                restarts_returned=returned,
             )
     elif not config.allow_two_component:
         logger.info("Skipping two-component: not allowed in this star's FitConfig.")

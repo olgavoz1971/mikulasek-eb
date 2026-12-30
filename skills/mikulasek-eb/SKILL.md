@@ -119,8 +119,8 @@ Use ONLY after the single-component fit is tuned and the residual ripple remains
 `best, rows = refine_two_component(t, mag, sig, model, r_single, seg=seg, order=..., eclipses=(1,2))` tries 4 starts.
 Accept the second component only if ALL hold (my heuristics):
 1. rms/noise improves clearly (≥ ~25%) and residual ripple shrinks;
-2. the best starts agree on χ² (at least two starts at the same minimum);
-3. new parameters are finite, D>0, Γ>0, relative errors < ~50%; no degenerate pair (A and Ab of opposite sign, each larger than the total depth);
+2. the solution is stable: `confirm_two_component` restarts the fit 6 times from the best solution with the shape of both components changed by 20 percent, and at least 3 restarts return to the same χ² (within 1 percent); a restart with a lower χ² becomes the solution. `FitPolicy.two_comp_min_returning_restarts=None` gives the older rule (two of the 4 starts agree);
+3. new parameters are finite, D>0, Γ>0, relative errors < ~50%; no degenerate pair (A and Ab of opposite sign, each larger than the total depth); all parameters inside the limits of the `bound-active` status;
 4. timings from both templates (both-walls events, same window) agree within combined errors; if they do not, report the difference instead of choosing silently.
 Always report both fits. In a synthetic test (short flat bottom, 2 mmag noise, data gaps) the single component gave rms 2.2× noise and the second component 1.2×; this is a simulation, not proof for real data.
 

@@ -88,17 +88,104 @@ def refine_two_component(
                 )
                 rows.append((wf, G2, np.nan, np.nan, "error"))
                 continue
-            ok = rr.success and np.isfinite(rr.chi2) and all(
-                rr.p[f"D{k}"] > 0
-                and rr.p[f"D{k}b"] > 0
-                and rr.p[f"G{k}"] > 0
-                and rr.p[f"G{k}b"] > 0
-                for k in eclipses
-            )
-            rows.append((wf, G2, rr.chi2, 1e3 * rr.rms, "ok" if ok else "rejected" if rr.success else "stopped"))
+            ok = _usable(rr, eclipses)
+            status = "ok" if ok else "rejected" if rr.success else "stopped"
+            rows.append((wf, G2, rr.chi2, 1e3 * rr.rms, status))
             if ok and (best is None or rr.chi2 < best.chi2):
                 best = rr
     return best, rows
+
+
+def _usable(r, eclipses) -> bool:
+    """True if a two-component fit converged and all its widths and Gammas are positive.
+
+    Args:
+        r (FitResult): Two-component fit.
+        eclipses (tuple of int): Eclipses with a second component.
+
+    Returns:
+        bool: Usable.
+    """
+    names = [f"{n}{k}{b}" for k in eclipses for n in "DG" for b in ("", "b")]
+    return bool(r.success and np.isfinite(r.chi2) and all(r.p[n] > 0 for n in names))
+
+
+# Restarts of ``confirm_two_component``: the direction in which A, D, Gamma of the first and
+# of the second component are changed.
+RESTART_SIGNS = (
+    (1, 1, 1, 1, 1, 1),
+    (1, -1, 1, -1, 1, -1),
+    (-1, 1, 1, -1, -1, 1),
+    (-1, -1, 1, 1, -1, -1),
+    (1, 1, -1, -1, -1, -1),
+    (-1, 1, -1, 1, -1, 1),
+)
+RESTART_FACTOR = 1.2
+SAME_CHI2_FRAC = 0.01
+
+
+def confirm_two_component(
+    t,
+    mag,
+    sig,
+    model,
+    r,
+    seg=None,
+    order=1,
+    eclipses=(1,),
+    bounds=None,
+    max_evaluations=None,
+    max_moves=3,
+):
+    """EXTENSION (not in the paper): is a two-component solution a stable minimum?
+
+    Repeats the fit from ``r`` with the shape parameters of both components multiplied or
+    divided by ``RESTART_FACTOR``, in the six fixed patterns of ``RESTART_SIGNS``, and counts
+    the fits that return to the same chi2 (within ``SAME_CHI2_FRAC``). If a fit finds a chi2
+    lower by more than that, it becomes the solution and the restarts are repeated.
+
+    Args:
+        t (ndarray): Times (days).
+        mag (ndarray): Magnitudes (mag).
+        sig (ndarray): Magnitude errors (mag).
+        model (EBModel): Model.
+        r (FitResult): Best two-component fit.
+        seg (ndarray or None): Baseline segment id per point.
+        order (int): Baseline polynomial degree.
+        eclipses (tuple of int): Eclipses with a second component.
+        bounds (dict or None): Bounds passed to ``fit_global``.
+        max_evaluations (int or None): Limit passed to ``fit_global``.
+        max_moves (int): How often a better solution may replace the best one.
+
+    Returns:
+        tuple: (best FitResult, number of the six restarts that returned to it).
+    """
+    for move in range(max_moves + 1):
+        free = [n for n in r.names if n in r.p]
+        free_eph = [n for n in r.names if n not in r.p]
+        fits = []
+        for signs in RESTART_SIGNS:
+            p = dict(r.p)
+            for k in eclipses:
+                names = (f"A{k}", f"D{k}", f"G{k}", f"A{k}b", f"D{k}b", f"G{k}b")
+                p.update({n: p[n] * RESTART_FACTOR**s for n, s in zip(names, signs)})
+            try:
+                q = fit_global(
+                    t, mag, sig, model, p, free, r.ephem, free_eph, seg=seg, order=order,
+                    bounds=bounds, max_evaluations=max_evaluations,
+                )
+            except Exception as ex:
+                logger.warning("two-component restart failed: %s: %s", type(ex).__name__, ex)
+                continue
+            if _usable(q, eclipses):
+                fits.append(q)
+        lowest = min(fits, key=lambda q: q.chi2, default=r)
+        if lowest.chi2 >= r.chi2 * (1 - SAME_CHI2_FRAC) or move == max_moves:
+            break
+        logger.info("two-component restart found chi2 %.1f, before %.1f", lowest.chi2, r.chi2)
+        r = lowest
+    returned = sum(abs(q.chi2 / r.chi2 - 1) < SAME_CHI2_FRAC for q in fits)
+    return r, returned
 
 
 def eclipse_reweighted_sigma(

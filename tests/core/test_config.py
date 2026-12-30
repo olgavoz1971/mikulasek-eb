@@ -115,6 +115,7 @@ def test_defaults_match_the_values_used_before_the_refactor():
     assert policy.primary_a2_over_a1_min_ratio == 1.2
     assert policy.two_comp_min_rms_gain_frac == 0.25
     assert policy.two_comp_min_agreeing_starts == 2
+    assert policy.two_comp_min_returning_restarts == 3
     assert policy.two_comp_max_rel_err == 0.5
     assert policy.two_comp_eclipses == (1,)
     assert policy.two_comp_timing_agreement_sigma_max == 1.0

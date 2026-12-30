@@ -261,7 +261,7 @@ def _on_bound(value: float, low: float, high: float) -> str | None:
     return None
 
 
-def _limit_reasons(
+def limit_reasons(
     model: EBModel,
     p: dict,
     scale: float,
@@ -436,14 +436,14 @@ def assess_fit(
     exposure_phase = (
         None if model.exposure_days is None else model.exposure_days / model.period_days
     )
-    bound_reasons = _limit_reasons(
+    bound_reasons = limit_reasons(
         model, result.p, scale, exposure_phase, shape=not frozen_shape
     )
     warnings = []
     if frozen_shape:
         warnings += [
             f"shape frozen from the reference, not judged here: {r}"
-            for r in _limit_reasons(model, result.p, scale, exposure_phase)
+            for r in limit_reasons(model, result.p, scale, exposure_phase)
             if r not in bound_reasons
         ]
 

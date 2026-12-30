@@ -29,7 +29,7 @@ NORMAL = dict(A1=0.5, A2=0.4, D1=0.02, G1=1.0, C1=0.0, D2=0.02, G2=1.0, C2=0.0)
 def test_normal_template_has_no_limit_reason():
     """A typical detached eclipse pair passes the limits."""
     model = EBModel(harmonics=())
-    assert validity._limit_reasons(model, NORMAL, 0.5, None) == []
+    assert validity.limit_reasons(model, NORMAL, 0.5, None) == []
 
 
 @pytest.mark.parametrize(
@@ -47,7 +47,7 @@ def test_runaway_and_unphysical_templates_are_bound_active(change):
     """A needle, a too-wide eclipse and an impossible depth each give a reason."""
     model = EBModel(harmonics=())
     p = {**NORMAL, **change}
-    assert validity._limit_reasons(model, p, 0.5, None)
+    assert validity.limit_reasons(model, p, 0.5, None)
 
 
 def test_core_scope_checks_the_narrower_component():
@@ -71,7 +71,7 @@ def test_two_component_negative_amplitude_is_allowed():
     """The second component may be negative; only its size is limited."""
     model = EBModel(harmonics=())
     p = {**NORMAL, "A1b": -0.1, "D1b": 0.03, "G1b": 1.5}
-    assert validity._limit_reasons(model, p, 0.5, None) == []
+    assert validity.limit_reasons(model, p, 0.5, None) == []
 
 
 def test_fwhm_matches_the_closed_form():
