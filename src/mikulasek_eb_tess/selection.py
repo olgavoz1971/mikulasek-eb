@@ -142,7 +142,7 @@ def tiered_search(
     *,
     features: Features,
     profiles,
-    start_profile: int,
+    start_profile: int | None = None,
     rules: RuleSettings | None = None,
     decisive_bic: float = neutral.DELTA_BIC_DECISIVE,
     data_id: str | None = None,
@@ -158,7 +158,8 @@ def tiered_search(
         epoch_jd (float): Catalogue epoch (absolute JD).
         features (Features): Measured features of this light curve.
         profiles (Sequence[int]): Table 2 profiles that the profile step may try.
-        start_profile (int): Profile of the baseline step.
+        start_profile (int | None): Profile of the baseline step; None chooses it from the
+            features.
         rules (RuleSettings | None): None uses the calibrated TESS rules.
         decisive_bic (float): Decisive BIC difference of the stop rule.
         data_id (str | None): Identifier for provenance.

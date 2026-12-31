@@ -19,7 +19,13 @@ from .features import (
     gamma_from_width_ratios,
 )
 from .search import DELTA_BIC_DECISIVE, CandidateRow, SelectionResult, select_model
-from .tiered import TieredResult, TieredStep, make_candidate, tiered_search
+from .tiered import (
+    TieredResult,
+    TieredStep,
+    make_candidate,
+    start_profiles,
+    tiered_search,
+)
 
 __all__ = [
     "Candidate",
@@ -40,5 +46,6 @@ __all__ = [
     "propose_candidates",
     "review_features",
     "select_model",
+    "start_profiles",
     "tiered_search",
 ]

@@ -42,7 +42,7 @@ Hard limits of the code. Say so to the user when relevant, never work around the
 
 ## 2. Standard workflow
 
-**Which path: automatic or by hand.** If the researcher just asks to fit or analyse a light curve, without naming a profile or harmonics themselves, do not start here by picking a profile yourself at Stage C below. Run the automatic selection first (`extract_features` then `tiered_search`, Section 7b, with the survey adapter's calibrated settings), and report what it chose and why. Use the by-hand stages A–F of this section instead only when: the researcher names a profile or harmonic set explicitly; `tiered_search` raised `NoValidSolution` and you are following the start-profile recovery of "Search order and `start_profile`" below; or you are deliberately reproducing a published model (for example a star's terms from Mikulášek et al. 2015, Table 1) as a named, separate task, which must be reported as such ("paper-forward check" or similar) and never silently substituted for an evidence-based fit. **Never hand-pick a profile or harmonic set to match a star's known published or catalogue values just because you recognise the star.** That is not what the search would choose from this light curve, and doing it quietly defeats the point of running the search at all; if you catch yourself typing numbers you remember rather than numbers the features or the search produced, stop and run the search instead.
+**Which path: automatic or by hand.** If the researcher just asks to fit or analyse a light curve, without naming a profile or harmonics themselves, do not start here by picking a profile yourself at Stage C below. Run the automatic selection first (`extract_features` then `tiered_search`, Section 7b, with the survey adapter's calibrated settings), and report what it chose and why. Use the by-hand stages A–F of this section instead only when: the researcher names a profile or harmonic set explicitly; `tiered_search` raised `NoValidSolution` and you are following the advice for that case in "Search order and `start_profile`" below; or you are deliberately reproducing a published model (for example a star's terms from Mikulášek et al. 2015, Table 1) as a named, separate task, which must be reported as such ("paper-forward check" or similar) and never silently substituted for an evidence-based fit. **Never hand-pick a profile or harmonic set to match a star's known published or catalogue values just because you recognise the star.** That is not what the search would choose from this light curve, and doing it quietly defeats the point of running the search at all; if you catch yourself typing numbers you remember rather than numbers the features or the search produced, stop and run the search instead.
 
 Run the stages in order. Do not free everything at once.
 
@@ -204,7 +204,7 @@ Budget: at most ~6 tuning iterations per star unless the user asks for more. Sto
 `mikulasek_eb.selection` measures features of the folded curve, proposes candidate models and chooses by fitted evidence (BIC; a difference of `DELTA_BIC_DECISIVE` = 10 is decisive). It has no calibrated defaults on purpose:
 - `extract_features(t_mjd, mag, sig, period_days, epoch_jd, settings, ...)` needs a `FeatureSettings`, and the exposure through `exposure_days` or `exposure_rule`. Without an exposure it is recorded as "not given".
 - `propose_candidates(features, rules)`, `review_features(features, rules)` and `select_model(..., rules=...)` need a `RuleSettings`. A missing settings object raises `ConfigError`.
-- `tiered_search(..., features=, rules=, profiles=, start_profile=)` is a named strategy on top of `select_model`: baseline, then profile, then harmonics, with a stop rule. It returns a `TieredResult` (the winner, the final comparison, every step with its BIC gain, and why it stopped early). `on_step(label, result, seconds)` lets the caller tabulate or draw each step. `make_candidate` builds one candidate by hand.
+- `tiered_search(..., features=, rules=, profiles=, start_profile=None)` is a named strategy on top of `select_model`: baseline, then profile, then harmonics, with a stop rule. It returns a `TieredResult` (the winner, the final comparison, every step with its BIC gain, and why it stopped early). `on_step(label, result, seconds)` lets the caller tabulate or draw each step. `make_candidate` builds one candidate by hand.
 - A survey adapter supplies the settings. For TESS use `mikulasek_eb_tess` (skill `mikulasek-eb-tess`). For any other survey never reuse the TESS numbers. Stop, say that no calibration exists, and ask the user whether to calibrate or to fit by hand with sections 2 to 4.
 - No candidate finishing with status `ok` raises; it is never replaced by a default model. Report such a failure as it is.
 
@@ -259,15 +259,17 @@ A borrowed fit whose plan frees neither `shape` nor `widths` (`fit_borrowed`, `s
 
 `tiered_search` does not fit every combination of profile, harmonics and baseline. Step 1 chooses the baseline order with the start profile and the richest harmonic set, step 2 tries the other profiles with that order, and step 3 tries the smaller harmonic sets. The baseline is fitted together with the template in every candidate. It is not taken from profile 1 and held. It follows that the baseline order is decided under the start profile, so a start profile that does not suit the star can bias it.
 
-`start_profile` is required. Profile 1 is the ordinary choice. If step 1 raises `NoValidSolution` because every candidate of the start profile is `bound-active`, the search never reaches the profile step. Then:
+Leave `start_profile` out for an ordinary fit. The search then chooses it from the features: profile 3 for a contact candidate (`features.variation["contact_candidate"]`), otherwise profile 1. If no candidate of step 1 is `ok`, it tries the next one: 4 and then 1 for a contact candidate, 3 otherwise. Only profiles in `profiles` are used, so pass `profiles=(1, 2, 3, 4)`. `result.start_profile`, `result.start_reason` and `result.failed_starts` say what was used, why, and what failed before. Then:
 
-1. Say so in the report. Do not hide it.
-2. Run the same search again with another start profile: 3 first, then 4 if profile 3 also fails. Profile 3 was the only profile that finished with status `ok` on SV Cen sector 64. Sectors 99 and 100 of that star needed profile 4.
-3. Report which start profile was used and why, and that the baseline order was decided under it.
+1. Report the start profile and the reason, and that the baseline order was decided under it.
+2. If `failed_starts` is not empty, say so. Do not hide it.
+3. If the search raises `NoValidSolution`, all start profiles failed; the message lists every candidate. Report it. For a star that is not a contact candidate, `start_profile=4` is still untried.
+
+With a number for `start_profile` there is no second try.
 
 Do not pick a profile by hand and skip the evidence. Do not widen the search to every combination to get around the failure.
 
-The trust-region retry is off inside `tiered_search` (`make_candidate` switches it off). With it off, a step in which every candidate is `bound-active` stops the search.
+The trust-region retry is off inside `tiered_search` (`make_candidate` switches it off). With it off, a step 1 in which every candidate is `bound-active` leads to the next start profile, and a later one stops the search.
 
 ## 8. Reporting
 

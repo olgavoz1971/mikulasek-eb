@@ -43,6 +43,14 @@
   fits with profiles 2 to 4. A fit of profile 1 whose error of C1 cannot be calculated now also
   drops C.
 
+### Added
+
+- **`tiered_search` chooses the start profile.** `start_profile` is now optional. Without it, the
+  search starts with profile 3 for a contact candidate and with profile 1 otherwise. If step 1
+  has no `ok` candidate it tries the next one (contact: 4, then 1; otherwise 3).
+  `TieredResult.start_profile`, `start_reason` and `failed_starts` record it. A given number works
+  as before, without a second try.
+
 ### Faster
 
 - `select_model` and `tiered_search` do each identical global fit once (module `reuse`). About

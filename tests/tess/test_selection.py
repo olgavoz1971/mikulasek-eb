@@ -190,6 +190,51 @@ def test_tiered_search_runs_three_steps_reports_each_and_obeys_the_stop_rule():
         assert labels == ["1 baseline", "2 profile", "3 harmonics"]
 
 
+def test_start_profiles_follow_the_contact_flag_and_the_allowed_profiles():
+    """Contact: 3, 4, 1. Otherwise: 1, 3. Only profiles that the search may use."""
+    from types import SimpleNamespace
+
+    from mikulasek_eb.selection import start_profiles
+
+    contact = SimpleNamespace(variation=dict(contact_candidate=True))
+    other = SimpleNamespace(variation=dict(contact_candidate=False))
+    assert start_profiles(contact, (1, 2, 3, 4))[0] == (3, 4, 1)
+    assert start_profiles(other, (1, 2, 3, 4))[0] == (1, 3)
+    assert start_profiles(contact, (1, 2))[0] == (1,)
+    assert start_profiles(other, (2, 4))[0] == (2,)
+
+
+def _search(name, contact=None, **options):
+    """Tiered search, if wanted with the contact flag set by hand."""
+    p, t, f = _features(name)
+    if contact is not None:
+        f = dataclasses.replace(f, variation=dict(f.variation, contact_candidate=contact))
+    return tess.tiered_search(
+        t, p["mag"], p["sig"], p["period"], p["epoch_jd"], features=f, **options
+    )
+
+
+XY_BOO = "lc_discovery_TIC_347405567_TESS_SPOC_sector_50"
+
+
+def test_automatic_start_rescues_xy_boo():
+    """Contact star: start profile 3 fails, 4 works, and the result says so."""
+    r = _search(XY_BOO, profiles=(1, 2, 3, 4))
+    assert r.start_profile == 4
+    assert [f["profile"] for f in r.failed_starts] == [3]
+    assert "contact candidate" in r.start_reason and "3 gave no ok" in r.start_reason
+    assert r.final.output.solution.stats["status"] == "ok"
+
+
+def test_failed_starts_are_named_and_a_given_start_has_no_second_try():
+    """With a wrong flag both starts are in the error; with a number only that one."""
+    with pytest.raises(eb.NoValidSolution, match=r"(?s)p1_.*bound-active.*p3_.*bound-active"):
+        _search(XY_BOO, contact=False, profiles=(1, 2, 3, 4))
+    with pytest.raises(eb.NoValidSolution) as given:
+        _search(XY_BOO, profiles=(1, 2, 3, 4), start_profile=3)
+    assert "p3_" in str(given.value) and "p4_" not in str(given.value)
+
+
 def test_make_candidate_names_the_profile_harmonics_and_baseline():
     """The name carries profile, harmonics, baseline order and the curvature flag."""
     _, _, f = _features("EK_Com_sector_49")

@@ -73,7 +73,7 @@ Starting with the trust-region solver is off. See the last row of the table in s
 
 ### 3.3 The named three-step search turns the retry off
 
-`tiered_search` builds every candidate with the retry off. That was copied from the synthetic tiered runs and is a choice, not a finding. With the retry off, a step in which every candidate is `bound-active` stops the search. That is what happened on a real star (SV Cen). See the notes on `start_profile` in the `mikulasek-eb` skill.
+`tiered_search` builds every candidate with the retry off. That was copied from the synthetic tiered runs and is a choice, not a finding. With the retry off, a step in which every candidate is `bound-active` stops the search. That is what happened on a real star (SV Cen). Since 2026-12-30 step 1 is then repeated with another start profile, unless the caller gave one. See the notes on `start_profile` in the `mikulasek-eb` skill.
 
 ## 4. What we do not know
 
