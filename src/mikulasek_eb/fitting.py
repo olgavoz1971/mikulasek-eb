@@ -499,6 +499,8 @@ def _fit_global(
     e["M0"] = float(e["M0"]) + origin
     err = dict(zip(names, np.sqrt(np.diag(cov))))
     rms = float(np.sqrt(np.mean((sol.fun / w) ** 2)))
+    if isinstance(model, EBModel):
+        model.clear_stored()  # results live long; the arrays are only useful during a fit
     return FitResult(
         p,
         e,

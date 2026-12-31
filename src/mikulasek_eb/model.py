@@ -11,6 +11,11 @@ from .exposure import suggest_grid
 MAG_TO_LN = 0.4 * np.log(10.0)
 # Faintest and brightest magnitude used in the average in flux.
 FLUX_LIMIT_MAG = 25.0
+# Terms of the model are kept between calls for at least this many phases. Per eclipse and
+# component, the profiles of the last few sets of shape parameters are kept: the current one
+# and one for each shape parameter that the solver changes.
+MIN_POINTS_TO_KEEP = 1000
+PROFILES_TO_KEEP = 4
 
 
 # ------------------------------------------------------------------ profiles
@@ -168,6 +173,67 @@ PROFILE_SHAPE = {
 
 
 # ------------------------------------------------------------------ model
+class _Terms:
+    """Terms of the model at one series of phases, kept for the next call.
+
+    A solver changes one parameter at a time, so most terms are the same as in the call
+    before. A term is used again only for exactly equal parameters: the result does not
+    change by a single bit.
+
+    Attributes:
+        theta (ndarray): Phases (cycles).
+    """
+
+    def __init__(self, theta):
+        """Start without terms.
+
+        Args:
+            theta (ndarray): Phases (cycles); must not be changed afterwards.
+        """
+        self.theta = theta
+        self._phi, self._profiles, self._waves = {}, {}, {}
+
+    def profile(self, k, component, prof, shape):
+        """Profile of one eclipse for an amplitude of 1.
+
+        Args:
+            k (int): Eclipse (1 or 2).
+            component (str): Empty, or ``b`` for the second component.
+            prof (callable): Table 2 profile.
+            shape (dict): Its shape parameters.
+
+        Returns:
+            ndarray: Profile; must not be changed.
+        """
+        if k not in self._phi:
+            offset = self.theta - 0.5 * (k - 1)
+            self._phi[k] = offset - np.round(offset)
+        stored = self._profiles.setdefault((k, component), {})
+        key = tuple(shape.values())
+        value = stored.pop(key, None)
+        if value is None:
+            value = prof(self._phi[k], **shape)
+            if len(stored) >= PROFILES_TO_KEEP:
+                del stored[next(iter(stored))]  # the one not used for the longest time
+        stored[key] = value
+        return value
+
+    def wave(self, function, k):
+        """Cosine or sine of order ``k`` for an amplitude of 1.
+
+        Args:
+            function (callable): ``np.cos`` or ``np.sin``.
+            k (int): Order.
+
+        Returns:
+            ndarray: Values; must not be changed.
+        """
+        key = (function.__name__, k)
+        if key not in self._waves:
+            self._waves[key] = function(2 * np.pi * k * self.theta)
+        return self._waves[key]
+
+
 class EBModel:
     """Phenomenological eclipsing-binary light curve in magnitudes (Mikulasek 2015).
 
@@ -182,6 +248,9 @@ class EBModel:
     Optional second component per eclipse k (EXTENSION, not in the paper): if the keys
     A<k>b, D<k>b, G<k>b are present, A<k>b * profile(phi; D<k>b, G<k>b, C=0) is added
     to eclipse k. This lets a flat bottom and steep walls coexist; amplitudes may be negative.
+
+    A model keeps terms of its last evaluation to save time. Do not share one object between
+    threads.
 
     Attributes:
         profile (int): Table 2 profile number (1 to 7).
@@ -267,6 +336,7 @@ class EBModel:
         self.exposure_grid = exposure_grid
         self.period_days = period_days
         self._table = None  # (parameters, flux on the grid, its running integral)
+        self._terms = None  # terms of the last long series of phases
 
     def intrinsic(self):
         """Copy of the model without exposure integration (the instantaneous profile).
@@ -367,6 +437,33 @@ class EBModel:
         mean = (integral(th + half) - integral(th - half)) / (2.0 * half)
         return -np.log(np.maximum(mean, np.exp(-MAG_TO_LN * FLUX_LIMIT_MAG))) / MAG_TO_LN
 
+    def _terms_at(self, theta):
+        """The stored terms for these phases, or a new empty store.
+
+        Args:
+            theta (ndarray): Phase (cycles).
+
+        Returns:
+            _Terms: Terms of the model at ``theta``.
+        """
+        if theta.size < MIN_POINTS_TO_KEEP:
+            return _Terms(theta)
+        if self._terms is None or not np.array_equal(self._terms.theta, theta):
+            self._terms = _Terms(theta.copy())
+        return self._terms
+
+    def clear_stored(self):
+        """Forget the stored terms and the flux table; they only save time."""
+        self._table = self._terms = None
+
+    def __getstate__(self):
+        """State for copies and pickles, without the stored arrays.
+
+        Returns:
+            dict: Attributes.
+        """
+        return dict(vars(self), _table=None, _terms=None)
+
     def _instantaneous(self, theta, p):
         """Evaluate the model at instantaneous phases (no exposure averaging).
 
@@ -378,21 +475,19 @@ class EBModel:
             ndarray: Magnitude relative to the out-of-eclipse level.
         """
         prof = PROFILES[self.profile]
+        names = PROFILE_SHAPE[self.profile] + (("K",) if self.kterm else ())
+        terms = self._terms_at(theta)
         F = np.zeros_like(theta)
         for k in (1, 2):
-            c = 0.5 * (k - 1)
-            phi = (theta - c) - np.round(theta - c)
-            shape = {
-                name: p.get(f"{name}{k}", p[f"{name}1"])
-                for name in PROFILE_SHAPE[self.profile] + (("K",) if self.kterm else ())
-            }
-            F += p[f"A{k}"] * prof(phi, **shape)
+            shape = {name: p.get(f"{name}{k}", p[f"{name}1"]) for name in names}
+            F += p[f"A{k}"] * terms.profile(k, "", prof, shape)
             if f"A{k}b" in p:
-                F += p[f"A{k}b"] * prof(phi, p[f"D{k}b"], p[f"G{k}b"], 0.0)
+                second = dict(D=p[f"D{k}b"], G=p[f"G{k}b"], C=0.0)
+                F += p[f"A{k}b"] * terms.profile(k, "b", prof, second)
         for k in self.harmonics:
-            F += p[f"H{k}"] * np.cos(2 * np.pi * k * theta)
+            F += p[f"H{k}"] * terms.wave(np.cos, k)
         if self.ocon:
-            F += p["S1"] * np.sin(2 * np.pi * theta)
+            F += p["S1"] * terms.wave(np.sin, 1)
         return F
 
 

@@ -58,6 +58,9 @@
 - The baselines are removed with an orthonormal basis that is calculated once per fit, not with a
   new least-squares solution at every step. Residuals agree to rounding; fits
   that stop at a slightly different point changed times of minima by up to 0.12 s in the tests.
+- `EBModel` keeps the terms (profiles, cosines) that did not change since the last call. A
+  solver changes one parameter at a time, so searches are about twice as fast. The results are
+  identical. One model object must not be shared between threads.
 - New `fit_counts` in `SelectionResult` and `TieredResult`: global fits called, reused, and
   stopped at the limit.
 
