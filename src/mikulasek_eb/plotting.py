@@ -547,7 +547,7 @@ def _timing_events(t_mjd, solution, timing, kind: str) -> list[dict]:
         list[dict]: One dict per eclipse, sorted by ``E``: ``E`` (from T0), ``E_m0``
         (engine number), ``timed`` (bool), ``T_mjd``, ``sigma`` and ``delta`` (days),
         ``n``, ``walls_ok``, ``n_before``, ``n_after``, ``balanced``, ``coverage``,
-        ``window_complete``, ``reason``, ``detail``.
+        ``window_complete``, ``outlier``, ``reason``, ``detail``.
 
     Raises:
         ValueError: If ``timing`` was made with another solution or has no ``kind``.
@@ -577,6 +577,7 @@ def _timing_events(t_mjd, solution, timing, kind: str) -> list[dict]:
                 balanced=bool(timed["balanced"][i]),
                 coverage=float(timed["coverage"][i]),
                 window_complete=bool(timed["window_complete"][i]),
+                outlier=bool(timed["outlier"][i]),
                 reason="",
                 detail="",
             )
@@ -649,7 +650,9 @@ def _eclipse_geometry(t, y, sig, model, solution, timing, ev, kind) -> dict:
             f"{kind}, cycle {cycle_label:d}, half-window {window:.3f}, n={ev['n']}\n"
             f"T = {t_found:.6f} MJD, sigma {ev['sigma'] * DAY_S:.1f} s"
         )
-        flag_text = combined_flags(ev["walls_ok"], ev["balanced"], ev["window_complete"])
+        flag_text = combined_flags(
+            ev["walls_ok"], ev["balanced"], ev["window_complete"], ev["outlier"]
+        )
         if flag_text:
             title += (
                 f"\nflags: {flag_text} "

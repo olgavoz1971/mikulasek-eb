@@ -64,7 +64,8 @@ class TimingOutput:
         timings (dict): ``{"primary": {...}, "secondary": {...}}``; each holds arrays
             E (from T0), T (absolute JD), sigma (days), delta, n, rchi2, walls_ok,
             n_before, n_after, balanced, coverage (observed fraction of the window) and
-            window_complete (coverage at least 0.95). The last flags mark possible problems;
+            window_complete (coverage at least 0.95) and outlier (very large error, or far
+            from a linear ephemeris). The flags mark possible problems;
             they reject nothing.
         rejected (dict): For each eclipse type, the list of events that could not be timed
             (E, T_pred_jd, reason, detail).

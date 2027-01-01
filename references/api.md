@@ -34,7 +34,7 @@ One shift of the whole template per orbital cycle, a separate method from `time`
 All eclipses with enough points on both sides. Default floor 4 points, 2 per side. `walls_ok` is True when both steep walls are sampled; uncovered walls skip the event only if `reject_uncovered_walls=True`. `coverage` is the observed fraction of the window (gaps of up to 2.5 sampling steps are not counted); `window_complete` is False below 0.95. Such a minimum is timed and flagged, never rejected. Call per instrument/filter. window is capped at 0.25.
 
 ## TimingRecipe defaults
-`min_points=4`, `min_each_side=2`, `require_contact_walls=False`. The wall test is stored as `walls_ok` on each timed minimum of `time`.
+`min_points=4`, `min_each_side=2`, `require_contact_walls=False`, `clip_outliers=False` (outliers are kept with the flag `outlier`; True moves them to `rejected` with the reason `outlier`). The wall test is stored as `walls_ok` on each timed minimum of `time`.
 
 ## plotting.save_timing_windows(t_mjd, mag, sig, solution, timing, kind, out_dir, eclipses=None) -> list[Path]
 Writes one picture per eclipse of `kind` timed by `time` (`E01_primary.png`, `E00_secondary.png`): whole-cycle points, fitted window, template at the fitted position, found time and prediction; rejected eclipses with their reason. `plotting.plot_timing_window(..., kind, E)` draws one. Needs matplotlib. Same arrays and solution as passed to `time`. Uses `timing.event_curve(t, y, sigma, model, p, ephem, E, delta, window, order)`, which repeats no fit.

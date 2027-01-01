@@ -202,17 +202,20 @@ def window_coverage(offset, window: float) -> float:
     return cycle_coverage(np.asarray(offset, dtype=float) / (2.0 * window))
 
 
-def combined_flags(walls_ok: bool, balanced: bool, window_complete: bool = True) -> str:
+def combined_flags(
+    walls_ok: bool, balanced: bool, window_complete: bool = True, outlier: bool = False
+) -> str:
     """Join the flags of one minimum that failed.
 
     Args:
         walls_ok (bool): Contact-wall coverage of this minimum.
         balanced (bool): Side-count balance of this minimum.
         window_complete (bool): Whether the whole window was observed.
+        outlier (bool): Whether the minimum is an outlier.
 
     Returns:
-        str: Empty when all flags are True; otherwise ``not walls_ok``, ``unbalanced``
-        and ``incomplete window``, those that apply, joined by ``; ``.
+        str: Empty without a problem; otherwise ``not walls_ok``, ``unbalanced``,
+        ``incomplete window`` and ``outlier``, those that apply, joined by ``; ``.
     """
     parts = []
     if not walls_ok:
@@ -221,6 +224,8 @@ def combined_flags(walls_ok: bool, balanced: bool, window_complete: bool = True)
         parts.append("unbalanced")
     if not window_complete:
         parts.append("incomplete window")
+    if outlier:
+        parts.append("outlier")
     return "; ".join(parts)
 
 

@@ -186,11 +186,14 @@ class TimingRecipe:
         window (float): Phase half-width of the fit around each eclipse (cycles, at most 0.25;
             up to 0.5 with ``allow_overlapping_windows``).
         baseline_order (int): Per-event polynomial degree.
-        max_sigma_factor (float): Drop events whose sigma exceeds this times the median.
+        max_sigma_factor (float): A minimum whose sigma exceeds this times the median is an
+            outlier.
         require_contact_walls (bool): If True, refuse a minimum whose steep walls
             (90 to 10 percent of depth) are not both sampled. The default is False: the
             same test is recorded as the ``walls_ok`` flag on each timed minimum.
-        clip_outliers (bool): Apply the sigma cut and the 4-sigma O-C clip.
+        clip_outliers (bool): False (default) keeps outliers (a very large sigma, or 4 sigma from
+            a linear ephemeris) with the flag ``outlier``. True removes them and lists them
+            as rejected. Recipes stored before 2027 have True, the default of that time.
         local_windows (tuple[float, ...]): Windows tried for local primary/secondary-only files.
         min_points (int): Minimum points in the window of one event. Four is the floor
             for a template shift (the shift plus a straight baseline).
@@ -206,7 +209,7 @@ class TimingRecipe:
     baseline_order: int = TIMING_BASELINE_ORDER
     max_sigma_factor: float = MAX_SIGMA_FACTOR
     require_contact_walls: bool = False
-    clip_outliers: bool = True
+    clip_outliers: bool = False
     local_windows: tuple = LOCAL_WINDOWS
     min_points: int = MIN_POINTS_PER_EVENT
     min_each_side: int = MIN_POINTS_EACH_SIDE

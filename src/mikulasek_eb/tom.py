@@ -107,6 +107,7 @@ def empty_timings() -> dict:
             "balanced",
             "coverage",
             "window_complete",
+            "outlier",
         )
     }
 
@@ -150,32 +151,28 @@ def select_eclipses(vm: dict, which: str) -> dict:
     return {k: np.asarray(v)[keep] for k, v in vm.items()}
 
 
-def clean_timings(
+def find_outliers(
     vm: dict, deg: int = 1, max_sigma_factor: float = MAX_SIGMA_FACTOR
-) -> dict:
-    """Drop huge-sigma events and clip 4-sigma outliers about a linear ephemeris.
+) -> np.ndarray:
+    """Minima with a very large error, or far from a polynomial ephemeris.
+
+    An outlier is not always a bad time: a real change of the period can look the same.
 
     Args:
-        vm (dict): Timing arrays.
-        deg (int): Ephemeris degree for clipping.
-        max_sigma_factor (float): Drop events whose sigma exceeds this times the median.
+        vm (dict): Timing arrays with ``E``, ``T`` and ``sigma``.
+        deg (int): Degree of the ephemeris (1: constant period).
+        max_sigma_factor (float): An error above this times the median error is an outlier.
 
     Returns:
-        dict: Cleaned timing arrays (empty if nothing survives).
+        ndarray: True for an outlier: the error is too large, or the O-C of the others is
+        exceeded by 4 sigma (``tuning.clip_timings``).
     """
     if not has_timings(vm):
-        return empty_timings()
+        return np.zeros(0, dtype=bool)
     good = vm["sigma"] < max_sigma_factor * np.median(vm["sigma"])
-    vm = {k: np.asarray(v)[good] for k, v in vm.items()}
-    if len(vm["T"]) == 0:
-        logger.warning("No events remain after the median-sigma cut.")
-        return empty_timings()
-    keep = clip_timings(vm, deg=deg)
-    vm = {k: np.asarray(v)[keep] for k, v in vm.items()}
-    if len(vm["T"]) == 0:
-        logger.warning("No events remain after 4-sigma ephemeris clipping.")
-        return empty_timings()
-    return vm
+    if good.any():
+        good[good] = clip_timings({k: np.asarray(vm[k])[good] for k in ("E", "T", "sigma")}, deg)
+    return ~good
 
 
 def time_both_walls(
@@ -190,7 +187,7 @@ def time_both_walls(
     period: float,
     *,
     require_contact_walls: bool = False,
-    clip_outliers: bool = True,
+    clip_outliers: bool = False,
     rejected: list | None = None,
     baseline_order: int = TIMING_BASELINE_ORDER,
     max_sigma_factor: float = MAX_SIGMA_FACTOR,
@@ -217,13 +214,14 @@ def time_both_walls(
         period (float): Period used to number E (VOTable PARAM, days).
         require_contact_walls (bool): If True, refuse events that fail the wall test.
             False (default) times them and sets ``walls_ok``.
-        clip_outliers (bool): If True, 5x-median sigma and 4-sigma O-C clip.
+        clip_outliers (bool): If True, outliers (``find_outliers``) are removed and recorded in
+            ``rejected``. False (default) keeps them, with the flag ``outlier``.
         rejected (list | None): If given, receives one dict per eclipse of
             type ``which`` that was not timed: ``E`` (from T0), ``T_pred_jd``
             (predicted mid-eclipse, absolute JD), ``reason`` and ``detail``
             (see ``virtual_minima``).
         baseline_order (int): Per-event polynomial degree.
-        max_sigma_factor (float): Sigma cut in units of the median sigma (used when clipping).
+        max_sigma_factor (float): An error above this times the median marks an outlier.
         min_points (int): Minimum points in the window of one event.
         min_each_side (int): Minimum points on each side of the predicted centre.
         allow_overlap (bool): Allow windows above 0.25 (overlapping events).
@@ -261,10 +259,32 @@ def time_both_walls(
     vm["T"] = mjd_to_jd(vm["T"])
     vm = assign_e_from_t0(vm, t0_jd, period)
     vm = select_eclipses(vm, which)
-    out = clean_timings(vm, max_sigma_factor=max_sigma_factor) if clip_outliers else vm
-    if not has_timings(out):
+    vm["outlier"] = find_outliers(vm, max_sigma_factor=max_sigma_factor)
+    found = np.flatnonzero(vm["outlier"])
+    if len(found):
+        logger.warning(
+            "%s: %d of %d minima are outliers (%s): %s",
+            which,
+            len(found),
+            len(vm["T"]),
+            "removed" if clip_outliers else "kept and flagged",
+            ", ".join(f"E={vm['E'][i]:g}" for i in found),
+        )
+    if clip_outliers:
+        if rejected is not None:
+            rejected.extend(
+                dict(
+                    E=float(vm["E"][i]),
+                    T_pred_jd=float(vm["T"][i] - vm["delta"][i]),
+                    reason="outlier",
+                    detail=f"T_jd={vm['T'][i]:.6f} sigma_days={vm['sigma'][i]:.6f}",
+                )
+                for i in found
+            )
+        vm = {k: v[~vm["outlier"]] for k, v in vm.items()}
+    if not has_timings(vm):
         logger.warning("No %s events left at window=%.2f.", which, window)
-    return out
+    return vm
 
 
 def time_with_recipe(
@@ -509,6 +529,11 @@ def write_timing_ascii(
                 f"# incomplete window E={vm['E'][i]:+.1f} jd={jd[i]:.5f} "
                 f"coverage={vm['coverage'][i]:.2f}"
             )
+    if "outlier" in vm:
+        odd = [i for i in order if vm["outlier"][i]]
+        lines.append(f"# outliers: {len(odd)} (kept; large error or far from a linear ephemeris)")
+        for i in odd:
+            lines.append(f"# outlier E={vm['E'][i]:+.1f} jd={jd[i]:.5f}")
     for i in order:
         lines.append(f"{jd[i]:.10f}{COL_SEP}{err[i]:.10f}")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")

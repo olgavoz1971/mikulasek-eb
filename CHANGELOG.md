@@ -29,6 +29,12 @@
   the older way, with a warning; `exposure_nsub` or `EBModel(nsub=...)` still selects it. A solution
   now stores `exposure = {"days", "average": "flux", "grid"}`. The default of `EBModel(nsub=...)`
   is None, and `exposure.suggest_nsub` is removed.
+- **Outliers are flagged, not removed.** `time` removed minima with an error above 5 times the
+  median or more than 4 sigma from a linear ephemeris, without any record. Now they are kept and
+  have `outlier` True; a warning and the header of the ToM file name them. A real change of the
+  period can look like an outlier. `TimingRecipe.clip_outliers` is False by default; True removes
+  them and lists them in `rejected`. Stored recipes keep their own setting, and the hash of a new
+  default configuration changes. `tom.clean_timings` is replaced by `tom.find_outliers`.
 - **Limit of evaluations.** New `FitPolicy.max_evaluations`, default 2000; before, the limit was
   that of scipy, 100 n (n + 1) for n parameters. A fit that reaches it returns its best
   parameters with `success` False and a `stop_note`; before, it raised `FitDidNotConverge`.
