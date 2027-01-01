@@ -30,8 +30,8 @@ Points with |ϑ−E| < window. Free: delta [d] (+ multiplicative scales of A, D,
 ## time_cycles(t_mjd, mag, sig, solution, min_points=4, min_each_side=2, order=1, min_coverage=0.95) -> CycleTimingOutput
 One shift of the whole template per orbital cycle, a separate method from `time`. Points of cycle n have phase in (n − 0.25, n + 0.75). Default floor: 4 points, 2 on each side of the cycle centre. `cycles` holds E (integer cycle counted from T0, as in `time`), E_m0 (the same cycle counted from the solution's M0), delta (days), T_primary and T_secondary (absolute JD), sigma, n, rchi2 and coverage. The same shift is used for both eclipses of the cycle. `coverage` is the observed fraction of the cycle, measured from its gaps; a gap of up to 2.5 sampling steps (one missing point) is not counted. A cycle below `min_coverage` is rejected as `incomplete_cycle`; 0 switches the check off.
 
-## virtual_minima(t, y, sigma, model, p, ephem, window=0.25, order=1, free=(), min_points=4, min_each_side=2) -> dict of arrays (E, T, sigma, delta, n, rchi2, walls_ok)
-All eclipses with enough points on both sides. Default floor 4 points, 2 per side. `walls_ok` is True when both steep walls are sampled; uncovered walls skip the event only if `reject_uncovered_walls=True`. Call per instrument/filter. window is capped at 0.25.
+## virtual_minima(t, y, sigma, model, p, ephem, window=0.25, order=1, free=(), min_points=4, min_each_side=2) -> dict of arrays (E, T, sigma, delta, n, rchi2, walls_ok, n_before, n_after, balanced, coverage, window_complete)
+All eclipses with enough points on both sides. Default floor 4 points, 2 per side. `walls_ok` is True when both steep walls are sampled; uncovered walls skip the event only if `reject_uncovered_walls=True`. `coverage` is the observed fraction of the window (gaps of up to 2.5 sampling steps are not counted); `window_complete` is False below 0.95. Such a minimum is timed and flagged, never rejected. Call per instrument/filter. window is capped at 0.25.
 
 ## TimingRecipe defaults
 `min_points=4`, `min_each_side=2`, `require_contact_walls=False`. The wall test is stored as `walls_ok` on each timed minimum of `time`.

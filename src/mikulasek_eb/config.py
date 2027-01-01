@@ -48,6 +48,8 @@ MIN_RETURNING_RESTARTS = 3
 # Whole-cycle timing: smallest observed fraction of a cycle, and the longest gap (in
 # sampling steps) that still counts as observed. Our heuristics, not from the paper.
 MIN_CYCLE_COVERAGE = 0.95
+# Single eclipses: a window observed to a smaller fraction is flagged, not rejected.
+MIN_WINDOW_COVERAGE = 0.95
 MAX_UNCOUNTED_GAP = 2.5
 # A timed minimum is unbalanced when the poorer side of the predicted centre
 # has fewer than this fraction of the richer side (min/max).

@@ -45,6 +45,10 @@
 
 ### Added
 
+- **Incomplete eclipse windows are flagged.** `time` and `virtual_minima` return `coverage` (observed
+  fraction of the window) and `window_complete` (at least 95 percent). `time` logs a warning that
+  names the minima, the ToM file lists them in its header, and the eclipse pictures show the
+  flag. Nothing is rejected and no time changes.
 - **`tiered_search` chooses the start profile.** `start_profile` is now optional. Without it, the
   search starts with profile 3 for a contact candidate and with profile 1 otherwise. If step 1
   has no `ok` candidate it tries the next one (contact: 4, then 1; otherwise 3).

@@ -14,7 +14,6 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .config import (
-    MAX_UNCOUNTED_GAP,
     MIN_CYCLE_COVERAGE,
     MIN_POINTS_EACH_SIDE,
     MIN_POINTS_PER_EVENT,
@@ -27,7 +26,7 @@ from .pipeline import FitPipelineResult, run_staged_fit
 from .solution import ModelSolution, package_version, plain
 from .helpers import mjd_to_jd
 from .model import phase, predicted_time
-from .timing import fit_minimum
+from .timing import cycle_coverage, fit_minimum
 from .tom import eclipse_number_from_t0, time_with_recipe
 from .validity import require_ok
 
@@ -64,7 +63,9 @@ class TimingOutput:
     Attributes:
         timings (dict): ``{"primary": {...}, "secondary": {...}}``; each holds arrays
             E (from T0), T (absolute JD), sigma (days), delta, n, rchi2, walls_ok,
-            n_before, n_after, balanced.
+            n_before, n_after, balanced, coverage (observed fraction of the window) and
+            window_complete (coverage at least 0.95). The last flags mark possible problems;
+            they reject nothing.
         rejected (dict): For each eclipse type, the list of events that could not be timed
             (E, T_pred_jd, reason, detail).
         recipe (TimingRecipe): Recipe used.
@@ -300,6 +301,20 @@ def time(
             recipe,
             rejected=rejected[kind],
         )
+        found = timings[kind]
+        cut = ~np.asarray(found["window_complete"], dtype=bool)
+        if cut.any():
+            logger.warning(
+                "%s: %d of %d minima have an incomplete window; their errors can be larger "
+                "than quoted: %s",
+                kind,
+                cut.sum(),
+                len(cut),
+                ", ".join(
+                    f"E={e:g} ({100 * c:.0f} %)"
+                    for e, c in zip(found["E"][cut], found["coverage"][cut])
+                ),
+            )
     return TimingOutput(timings, rejected, recipe, solution.solution_hash())
 
 
@@ -328,32 +343,6 @@ class CycleTimingOutput:
     order: int = 1
     solution_hash: str = field(default="")
     min_coverage: float = MIN_CYCLE_COVERAGE
-
-
-def cycle_coverage(offset) -> float:
-    """Observed fraction of one cycle, measured from the gaps between its points.
-
-    A stretch without points counts as missing when it is longer than
-    ``MAX_UNCOUNTED_GAP`` sampling steps, so normal sampling and one missing point do not
-    lower the coverage. Each point stands for one step, half of it on either side. The
-    step is the median distance of the points of this cycle.
-
-    Args:
-        offset (ndarray): Phases of the points from the cycle centre (cycles), increasing,
-            within (-0.5, 0.5).
-
-    Returns:
-        float: Coverage from 0 to 1; 0 for fewer than two points.
-    """
-    offset = np.asarray(offset, dtype=float)
-    if len(offset) < 2:
-        return 0.0
-    steps = np.diff(offset)
-    step = float(np.median(steps))
-    missing = np.r_[
-        offset[0] + 0.5 - 0.5 * step, steps - step, 0.5 - offset[-1] - 0.5 * step
-    ]
-    return float(1.0 - np.sum(missing[missing > (MAX_UNCOUNTED_GAP - 1.0) * step]))
 
 
 def time_cycles(

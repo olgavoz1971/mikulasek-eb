@@ -105,6 +105,8 @@ def empty_timings() -> dict:
             "n_before",
             "n_after",
             "balanced",
+            "coverage",
+            "window_complete",
         )
     }
 
@@ -498,6 +500,14 @@ def write_timing_ascii(
             lines.append(
                 f"# rejected E={row['E']:+.1f} T_pred_jd={row['T_pred_jd']:.5f} "
                 f"{row['reason']} {row['detail']}"
+            )
+    if "coverage" in vm:
+        cut = [i for i in order if not vm["window_complete"][i]]
+        lines.append(f"# incomplete_windows: {len(cut)} (timed; errors can be larger than quoted)")
+        for i in cut:
+            lines.append(
+                f"# incomplete window E={vm['E'][i]:+.1f} jd={jd[i]:.5f} "
+                f"coverage={vm['coverage'][i]:.2f}"
             )
     for i in order:
         lines.append(f"{jd[i]:.10f}{COL_SEP}{err[i]:.10f}")

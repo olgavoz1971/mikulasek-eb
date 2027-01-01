@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.optimize import least_squares
 
-from .config import BALANCE_RATIO
+from .config import BALANCE_RATIO, MAX_UNCOUNTED_GAP, MIN_WINDOW_COVERAGE
 from .fitting import _Nuisance, _check_solution, _cov
 from .model import phase, predicted_time
 
@@ -163,22 +163,64 @@ def is_balanced(n_before: int, n_after: int, ratio: float = BALANCE_RATIO) -> bo
     return poorer / richer >= ratio
 
 
-def combined_flags(walls_ok: bool, balanced: bool) -> str:
-    """Join the wall and balance flags that failed.
+def cycle_coverage(offset) -> float:
+    """Observed fraction of one cycle, measured from the gaps between its points.
+
+    A stretch without points counts as missing when it is longer than
+    ``MAX_UNCOUNTED_GAP`` sampling steps, so normal sampling and one missing point do not
+    lower the coverage. Each point stands for one step, half of it on either side. The
+    step is the median distance of the points of this cycle.
+
+    Args:
+        offset (ndarray): Phases of the points from the cycle centre (cycles), increasing,
+            within (-0.5, 0.5).
+
+    Returns:
+        float: Coverage from 0 to 1; 0 for fewer than two points.
+    """
+    offset = np.asarray(offset, dtype=float)
+    if len(offset) < 2:
+        return 0.0
+    steps = np.diff(offset)
+    step = float(np.median(steps))
+    missing = np.r_[
+        offset[0] + 0.5 - 0.5 * step, steps - step, 0.5 - offset[-1] - 0.5 * step
+    ]
+    return float(1.0 - np.sum(missing[missing > (MAX_UNCOUNTED_GAP - 1.0) * step]))
+
+
+def window_coverage(offset, window: float) -> float:
+    """Observed fraction of the window of one eclipse, see ``cycle_coverage``.
+
+    Args:
+        offset (ndarray): Phases of the points from the centre (cycles), increasing.
+        window (float): Half-width of the window (cycles).
+
+    Returns:
+        float: Coverage from 0 to 1.
+    """
+    return cycle_coverage(np.asarray(offset, dtype=float) / (2.0 * window))
+
+
+def combined_flags(walls_ok: bool, balanced: bool, window_complete: bool = True) -> str:
+    """Join the flags of one minimum that failed.
 
     Args:
         walls_ok (bool): Contact-wall coverage of this minimum.
         balanced (bool): Side-count balance of this minimum.
+        window_complete (bool): Whether the whole window was observed.
 
     Returns:
-        str: Empty when both flags are True; otherwise ``not walls_ok`` and/or
-        ``unbalanced``, joined by ``; ``.
+        str: Empty when all flags are True; otherwise ``not walls_ok``, ``unbalanced``
+        and ``incomplete window``, those that apply, joined by ``; ``.
     """
     parts = []
     if not walls_ok:
         parts.append("not walls_ok")
     if not balanced:
         parts.append("unbalanced")
+    if not window_complete:
+        parts.append("incomplete window")
     return "; ".join(parts)
 
 
@@ -251,7 +293,9 @@ def virtual_minima(
     skipped and recorded, never dropped silently. Each timed event carries ``walls_ok``
     (True when both steep walls hold at least ``min_wall`` points), ``n_before`` and
     ``n_after`` (counts on each side of the predicted centre), and ``balanced``
-    (False when the poorer side has fewer than ``BALANCE_RATIO`` of the richer side).
+    (False when the poorer side has fewer than ``BALANCE_RATIO`` of the richer side),
+    ``coverage`` (observed fraction of the window) and ``window_complete`` (False when the
+    coverage is below ``MIN_WINDOW_COVERAGE``: a gap or the end of the data cuts the window).
     Uncovered walls skip the event only when ``reject_uncovered_walls`` is True.
     Call separately for each instrument or filter.
 
@@ -283,7 +327,7 @@ def virtual_minima(
 
     Returns:
         dict: Arrays E, T (days), sigma (days), delta (days), n, rchi2, walls_ok,
-        n_before, n_after, balanced.
+        n_before, n_after, balanced, coverage, window_complete.
     """
     window = effective_window(window, allow_overlap)
     if window > 0.25:
@@ -302,6 +346,7 @@ def virtual_minima(
     before_counts = []
     after_counts = []
     balance_flags = []
+    coverages = []
     for E in np.unique(En[near]):
         d = th[np.abs(th - E) < window] - E
         n_before = int((d < 0).sum())
@@ -341,6 +386,7 @@ def virtual_minima(
             before_counts.append(n_before)
             after_counts.append(n_after)
             balance_flags.append(balanced)
+            coverages.append(window_coverage(np.sort(d), window))
         except Exception as ex:
             logger.warning("event E=%s fit failed: %s: %s", E, type(ex).__name__, ex)
             if rejected is not None:
@@ -359,6 +405,8 @@ def virtual_minima(
     out["n_before"] = np.array(before_counts, dtype=int)
     out["n_after"] = np.array(after_counts, dtype=int)
     out["balanced"] = np.array(balance_flags, dtype=bool)
+    out["coverage"] = np.array(coverages, dtype=float)
+    out["window_complete"] = out["coverage"] >= MIN_WINDOW_COVERAGE
     return out
 
 

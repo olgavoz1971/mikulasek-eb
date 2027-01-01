@@ -546,8 +546,8 @@ def _timing_events(t_mjd, solution, timing, kind: str) -> list[dict]:
     Returns:
         list[dict]: One dict per eclipse, sorted by ``E``: ``E`` (from T0), ``E_m0``
         (engine number), ``timed`` (bool), ``T_mjd``, ``sigma`` and ``delta`` (days),
-        ``n``, ``walls_ok``, ``n_before``, ``n_after``, ``balanced``, ``reason``,
-        ``detail``.
+        ``n``, ``walls_ok``, ``n_before``, ``n_after``, ``balanced``, ``coverage``,
+        ``window_complete``, ``reason``, ``detail``.
 
     Raises:
         ValueError: If ``timing`` was made with another solution or has no ``kind``.
@@ -575,6 +575,8 @@ def _timing_events(t_mjd, solution, timing, kind: str) -> list[dict]:
                 n_before=int(timed["n_before"][i]),
                 n_after=int(timed["n_after"][i]),
                 balanced=bool(timed["balanced"][i]),
+                coverage=float(timed["coverage"][i]),
+                window_complete=bool(timed["window_complete"][i]),
                 reason="",
                 detail="",
             )
@@ -647,11 +649,12 @@ def _eclipse_geometry(t, y, sig, model, solution, timing, ev, kind) -> dict:
             f"{kind}, cycle {cycle_label:d}, half-window {window:.3f}, n={ev['n']}\n"
             f"T = {t_found:.6f} MJD, sigma {ev['sigma'] * DAY_S:.1f} s"
         )
-        flag_text = combined_flags(bool(ev["walls_ok"]), bool(ev["balanced"]))
+        flag_text = combined_flags(ev["walls_ok"], ev["balanced"], ev["window_complete"])
         if flag_text:
             title += (
                 f"\nflags: {flag_text} "
-                f"(before {ev['n_before']}, after {ev['n_after']})"
+                f"(before {ev['n_before']}, after {ev['n_after']}, "
+                f"window {100 * ev['coverage']:.0f} % observed)"
             )
     else:
         t_found = None
