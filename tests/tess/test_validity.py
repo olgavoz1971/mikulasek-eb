@@ -146,8 +146,8 @@ def test_time_refuses_a_flagged_solution():
         eb.time(out.t_mjd, out.mag, out.sig, solution)
 
 
-def _fit_generated(relative: str, max_evaluations: int | None = 2000):
-    """Fit one generated curve with the degraded-spot structure (profile 1, H2)."""
+def _fit_generated(relative: str, max_evaluations: int | None = 2000, harmonics=(2,)):
+    """Fit one generated curve with profile 1 and the given harmonics."""
     import dataclasses
 
     from mikulasek_eb_tess import extract_features, propose_candidates
@@ -162,7 +162,7 @@ def _fit_generated(relative: str, max_evaluations: int | None = 2000):
     )
     own = propose_candidates(features)[0].config.data
     cfg = eb.Config(
-        eb.ModelSpec(profile=1, harmonics=(2,), ocon=True),
+        eb.ModelSpec(profile=1, harmonics=harmonics, ocon=True),
         dataclasses.replace(own, baseline_order=1),
         eb.FitPolicy(allow_two_component=True, max_evaluations=max_evaluations),
         eb.TimingRecipe(window=0.12),
@@ -181,15 +181,32 @@ def _fit_generated(relative: str, max_evaluations: int | None = 2000):
 @pytest.mark.slow
 @pytest.mark.parametrize("relative", RUNAWAY_1800)
 def test_runaway_1800_curves_are_not_ok(relative):
-    """The two 1800 s curves that ran away are not reported as a solution.
+    """A spot wave without its cosine (harmonic 1) turns the primary into a needle.
 
-    Without the evaluation limit, so that both reach their verdict: one of them needs
-    about 5000 evaluations.
+    The model has the harmonics 2 and 3 only. The needle is refused and cannot be timed.
     """
-    out = _fit_generated(relative, max_evaluations=None)
-    assert out.solution.stats["status"] != "ok", out.solution.stats
+    out = _fit_generated(relative, max_evaluations=None, harmonics=(2, 3))
+    assert out.solution.stats["status"] == "bound-active", out.solution.stats
+    assert out.solution.p["G1"] < 0.01
     with pytest.raises(UnreliableSolution):
         eb.time(out.t_mjd, out.mag, out.sig, out.solution)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("relative", RUNAWAY_1800)
+def test_the_same_curves_are_fitted_to_the_noise_with_harmonic_1(relative):
+    """With the missing cosine the same curves are good fits."""
+    out = _fit_generated(relative, harmonics=(1, 2))
+    assert out.solution.stats["status"] == "ok"
+    assert out.solution.stats["rms_over_noise"] < 1.1
+
+
+@pytest.mark.slow
+def test_a_poor_fit_of_an_incomplete_model_is_ok_with_a_warning():
+    """Harmonic 2 only: sound numbers, twice the noise, and the warning says so."""
+    stats = _fit_generated(RUNAWAY_1800[0], harmonics=(2,)).solution.stats
+    assert stats["status"] == "ok" and stats["rms_over_noise"] > 1.5
+    assert any("leaves structure" in w for w in stats["status_warnings"])
 
 
 def test_a_stopped_fit_is_not_ok_and_gets_the_trust_region_retry(monkeypatch):

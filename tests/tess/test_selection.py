@@ -83,33 +83,32 @@ def test_review_flags_odd_even_difference_as_possible_double_period():
     assert any("2P" in a for a in ask)
 
 
-def test_xy_boo_profile_1_runs_away_and_profile_4_is_valid():
-    """XY Boo, a contact star: no profile 1 solution is believable, profile 4 gives one.
+def test_xy_boo_has_reasonable_eclipses_with_profiles_1_and_4():
+    """XY Boo, a contact star: both profiles give believable eclipses, profile 1 fits better.
 
-    Until 2026-12-30 profile 1 with harmonics (2, 3), as in Eq. 18 of the paper, was chosen
-    here, but the solver had only stopped early; the minimum has an eclipse of 2.1 mag.
+    Until 0.3.0 the secondary kept its rough starting shape, and profile 1 ended with
+    eclipses of 2.1 mag that the cosines cancelled.
     """
     p, t = _load("lc_discovery_TIC_347405567_TESS_SPOC_sector_50")
     data = (t, p["mag"], p["sig"], p["period"], p["epoch_jd"])
     features = tess.extract_features(*data)
     r = tess.select_model(*data, features=features)
-    assert r.best is None and r.ask_human
-    assert all(x.status.startswith("bound-active") for x in r.table)
-
-    base = tess.propose_candidates(features)[0].config
-    config = dataclasses.replace(
-        base,
-        model=dataclasses.replace(base.model, profile=4, harmonics=(2, 3)),
-        data=dataclasses.replace(base.data, baseline_order=1),
-    )
-    r = tess.select_model(
-        *data, features=features, candidates=[tess.Candidate("profile4", config, ("test",))]
-    )
-    assert r.table[0].status == "ok"
-    assert r.output.solution.stats["rms_mag"] < 0.0033
+    assert all(x.status == "ok" for x in r.table)
+    for fit in r.fits.values():
+        assert fit.solution.spec.profile == 1
+        assert 0.05 < fit.solution.p["A1"] < 0.15 and 0.05 < fit.solution.p["A2"] < 0.15
+    assert r.output.solution.stats["rms_mag"] < 0.00315
     assert r.n_eff_measured and r.n_eff < len(t)
     json.dumps(r.to_dict())
     assert r.output.solution.config == r.best.config
+
+    base = tess.propose_candidates(features)[0].config
+    config = dataclasses.replace(base, model=dataclasses.replace(base.model, profile=4))
+    four = tess.select_model(
+        *data, features=features, candidates=[tess.Candidate("profile4", config, ("test",))]
+    )
+    assert four.table[0].status == "ok"
+    assert four.output.solution.stats["rms_mag"] < 0.0034
 
 
 def test_failed_candidates_are_recorded_and_block_a_confident_answer():
@@ -214,25 +213,37 @@ def _search(name, contact=None, **options):
     )
 
 
-XY_BOO = "lc_discovery_TIC_347405567_TESS_SPOC_sector_50"
+T19B = Path("/home/voz/projects/UPJS/EB_synthetic_lc/results/t19b/contact")
 
 
-def test_automatic_start_rescues_xy_boo():
-    """Contact star: start profile 3 fails, 4 works, and the result says so."""
-    r = _search(XY_BOO, profiles=(1, 2, 3, 4))
-    assert r.start_profile == 4
-    assert [f["profile"] for f in r.failed_starts] == [3]
-    assert "contact candidate" in r.start_reason and "3 gave no ok" in r.start_reason
+def _search_generated(name, **options):
+    """Tiered search of a very short-period contact curve, treated as not in contact."""
+    path = T19B / f"contact_overcontact_nooconnell_G5_T19b_{name}.vot"
+    if not path.is_file():
+        pytest.skip(f"{path} not available")
+    p = load_tess_votable(path)
+    data = (absolute_jd_to_mjd(p["t"]), p["mag"], p["sig"], p["period"], p["epoch_jd"])
+    f = tess.extract_features(*data)
+    f = dataclasses.replace(f, variation=dict(f.variation, contact_candidate=False))
+    return tess.tiered_search(*data, features=f, **options)
+
+
+def test_automatic_start_rescues_a_curve_whose_first_start_fails():
+    """Start profile 1 fails, 3 works, and the result says so."""
+    r = _search_generated("S3_E1800_r1_c1800", profiles=(1, 2, 3, 4))
+    assert r.start_profile == 3
+    assert [f["profile"] for f in r.failed_starts] == [1]
+    assert "1 gave no ok" in r.start_reason
     assert r.final.output.solution.stats["status"] == "ok"
 
 
 def test_failed_starts_are_named_and_a_given_start_has_no_second_try():
-    """With a wrong flag both starts are in the error; with a number only that one."""
+    """If both starts fail, both are in the error; with a number only that one."""
     with pytest.raises(eb.NoValidSolution, match=r"(?s)p1_.*bound-active.*p3_.*bound-active"):
-        _search(XY_BOO, contact=False, profiles=(1, 2, 3, 4))
+        _search_generated("S1_E1800_r1_c1800", profiles=(1, 2, 3, 4))
     with pytest.raises(eb.NoValidSolution) as given:
-        _search(XY_BOO, profiles=(1, 2, 3, 4), start_profile=3)
-    assert "p3_" in str(given.value) and "p4_" not in str(given.value)
+        _search_generated("S3_E1800_r1_c1800", profiles=(1, 2, 3, 4), start_profile=1)
+    assert "p1_" in str(given.value) and "p3_" not in str(given.value)
 
 
 def test_make_candidate_names_the_profile_harmonics_and_baseline():

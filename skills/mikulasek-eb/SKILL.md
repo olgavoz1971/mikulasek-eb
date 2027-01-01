@@ -257,7 +257,8 @@ A borrowed fit whose plan frees neither `shape` nor `widths` (`fit_borrowed`, `s
 - `select_model` refits a `bound-active` candidate once with the trust-region solver (`FitPolicy.retry_bound_active`, true). Depth, width and Gamma are then kept in boxes. The verdict of the second fit is the one compared. A failed retry keeps the bound-active result.
 - A Levenberg-Marquardt fit is stopped after `FitPolicy.max_evaluations` (2000) evaluations. Its best parameters are returned, and if it is the adopted fit the status is not `ok` and the reason says "stopped after". `retry_bound_active` also applies to it. `result.fit_counts["stopped"]` counts stopped fits in `select_model` and `tiered_search`. If the researcher suspects that a good model was lost, set `max_evaluations=None` and repeat.
 - A candidate that raises `FitDidNotConverge` is not retried unless `select_model(..., retry_not_converged=True)` is passed. It is an experiment switch.
-- Do not start with the trust-region solver (`bounded_solver=True`) as a default. On XY Boo every candidate ended on the depth cap.
+- The trust-region solver (`bounded_solver=True`) is not the default; it is the second try. Keep it that way unless the researcher asks.
+- A solution without `D2`, `G2`, `C2` has one shape for both eclipses. Read them as `p.get("D2", p["D1"])`, never as `p["D2"]`.
 - The retry costs a second full fit per `bound-active` candidate.
 
 ### Search order and `start_profile`

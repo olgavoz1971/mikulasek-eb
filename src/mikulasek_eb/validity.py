@@ -53,7 +53,7 @@ FWHM_MAX = 0.5
 FWHM_MIN_OVER_EXPOSURE = 0.5
 # Amplitude of one profile copy against the peak-to-peak range of the data. A is measured
 # from the template's out-of-eclipse mean, and harmonics can offset it, so it may exceed the
-# depth below the local continuum (XY Boo does); it cannot exceed the data range by a factor.
+# depth below the local continuum; it cannot exceed the data range by a factor.
 AMPLITUDE_MAX_OVER_RANGE = 2.0
 RANGE_PERCENTILES = (0.5, 99.5)
 # Core of an eclipse for the agreement test, as a fraction of the data FWHM (each side).

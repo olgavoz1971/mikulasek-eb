@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **The secondary kept its rough starting shape.** `run_staged_fit` should fit one common shape for both
+  eclipses until a separate secondary shape is accepted (step 4). Since 2026-10-30 it wrote the starting
+  D2, G2 and C2 into the template and fitted only D1, G1 and C1. The secondary then had the width of the
+  rough guess and Gamma = 1, and it stayed so if step 4 was refused. Now D2, G2 and C2 are absent until
+  step 4 is accepted, and step 4 starts from the fitted common shape.
+  **Repeat every stored fit without a separate secondary shape** (no `D2` in `errors`). Older solutions still load
+  and give the same curve as before.
+  Examples: XY Boo, profile 1, no longer ends with eclipses of 2.1 mag; the search now chooses profile 1 (3.04 mmag)
+  instead of profile 4 (3.21). Contact curves with P = 0.12 d at 1800 s: 14 of 15 have a valid model, before 9.
+- A solution may therefore have no `D2`, `G2`, `C2`: both eclipses then have the shape `D1`, `G1`, `C1`. Code that
+  reads `p["D2"]` must use `p.get("D2", p["D1"])`.
+
 ## 0.3.0 (2027-01-01)
 
 ### Changed results

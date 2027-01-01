@@ -66,6 +66,7 @@ class ModelSolution:
     Attributes:
         config (Config): Full configuration that produced it.
         params (dict): Template parameters (A in mag, D in cycles, H and S1 in mag, ...).
+            Without D2, G2, C2 both eclipses have the shape D1, G1, C1.
         errors (dict): 1-sigma errors of the fitted template and ephemeris parameters.
         ephemeris (dict): M0 (MJD), P0 (days), Pdot (dimensionless).
         stats (dict): chi2, dof, rchi2, rms_mag, noise_floor_mag, rms_over_noise, n_points,

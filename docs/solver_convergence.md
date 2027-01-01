@@ -47,6 +47,7 @@ With u = 1 + (M0 - M0_start)/S the stop test becomes honest. Then:
   (`results/n01/detached/..._1800_c1800.vot`) exceed the evaluation limit and raise
   `FitDidNotConverge`. Before, the loose test stopped them early and they were judged by the status
   rules. Some of these fits never converge in the strict sense: they drift along a degenerate valley.
+  (2027-01-01: the XY Boo valley came from an error in the staged fit, see `runaway_fits.md`.)
 
 The extra precision is not needed. On real data the statistical errors (for a sector, sigma(M0) of
 a few seconds) and the systematics (template, method: 10 to 40 s on LINEAR 23795703) are far larger

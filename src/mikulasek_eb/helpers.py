@@ -43,24 +43,41 @@ def absolute_jd_to_mjd(t_jd: np.ndarray | float) -> np.ndarray:
 
 
 def complete_template(p: dict, model: EBModel) -> dict:
-    """Fill every key the model can use so staged fits never drop a term.
+    """Fill the curvature, harmonics and O'Connell term that the model can use.
+
+    The shape of eclipse 2 is not filled in. Without D2, G2 and C2 both eclipses have the
+    shape D1, G1, C1 in every step of a fit; a copy would stay behind when D1 changes. Use
+    ``separate_shapes`` to start a fit with two shapes.
 
     Args:
         p (dict): Partial template dict.
         model (EBModel): Model that defines harmonics and O'Connell.
 
     Returns:
-        dict: Copy with C, optional D2/G2/C2, H_k and S1 present.
+        dict: Copy with C1, H_k and S1 present.
     """
     q = dict(p)
     q.setdefault("C1", 0.0)
-    q.setdefault("D2", q["D1"])
-    q.setdefault("G2", q["G1"])
-    q.setdefault("C2", q.get("C1", 0.0))
     for k in model.harmonics:
         q.setdefault(f"H{k}", 0.0)
     if model.ocon:
         q.setdefault("S1", 0.0)
+    return q
+
+
+def separate_shapes(p: dict, model: EBModel) -> dict:
+    """Template whose eclipse 2 has its own D2, G2 and C2, equal to eclipse 1 if absent.
+
+    Args:
+        p (dict): Template dict.
+        model (EBModel): Model that defines harmonics and O'Connell.
+
+    Returns:
+        dict: ``complete_template`` with D2, G2 and C2 present.
+    """
+    q = complete_template(p, model)
+    for name in ("D", "G", "C"):
+        q.setdefault(f"{name}2", q[f"{name}1"])
     return q
 
 

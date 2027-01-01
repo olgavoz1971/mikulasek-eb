@@ -25,7 +25,13 @@ from .extensions import (
     refine_two_component,
     two_component_degenerate,
 )
-from .helpers import complete_template, mjd_to_jd, out_of_eclipse_phase_mask, report_fit
+from .helpers import (
+    complete_template,
+    mjd_to_jd,
+    out_of_eclipse_phase_mask,
+    report_fit,
+    separate_shapes,
+)
 from .config import Config, FitConfig
 from .errors import ConfigError, InvalidLightCurve, NoValidSolution
 from .exposure import suggest_grid
@@ -429,7 +435,6 @@ def run_staged_fit(
     if not keep_c:
         p_fix = complete_template(r2.p, model)
         p_fix["C1"] = 0.0
-        p_fix["C2"] = 0.0
         r = fit_global(
             t_mjd,
             mag,
@@ -455,7 +460,7 @@ def run_staged_fit(
         mag,
         sig,
         model,
-        complete_template(r.p, model),
+        separate_shapes(r.p, model),
         free_shape,
         r.ephem,
         free_ephem,

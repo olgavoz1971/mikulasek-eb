@@ -270,11 +270,13 @@ A value within a small tolerance of an edge counts as on that edge. A bound viol
 
 ### 11.2 The solver
 
-The default is Levenberg–Marquardt, with no bounds during the fit. The verdict is applied afterwards. That is enough to refuse a needle: both 1800 s curves come out `bound-active` and are not timed (`tests/test_validity.py`, marker `slow`).
+The default is Levenberg–Marquardt, with no bounds during the fit. The verdict is applied afterwards. That is enough to refuse a needle: both 1800 s curves, fitted with harmonics 2 and 3, come out `bound-active` and are not timed (`tests/tess/test_validity.py`, marker `slow`).
 
 `FitPolicy.bounded_solver` (default false) switches that one fit to the trust-region solver. Depth, width and Gamma are then kept inside the boxes above while the fit runs. D and Gamma are fitted as logarithms, and the covariance is returned in natural units. The verdict still runs afterwards, because a box on D and Gamma cannot express the full-width limit.
 
 `FitPolicy.retry_bound_active` (default true) is the selection strategy. `select_model` fits each candidate with Levenberg-Marquardt. A candidate marked `bound-active` is fitted again with `bounded_solver=True`, and the verdict of that second fit is the one that is compared. A second fit that raises is logged, and the bound-active result is kept. Starting the fit with the trust-region solver stays off: on XY Boo that first-solver switch made every candidate `bound-active`.
+
+**Correction, 2027-01-01.** The XY Boo result below came from an error in the staged fit (the secondary kept its starting shape, see `runaway_fits.md`). With the repair both solvers find the same solution with reasonable depths. The default was not changed.
 
 The bounded solver was tried as the default and then taken back. On one fit of XY Boo with harmonics (2, 3), the same start:
 
@@ -334,7 +336,7 @@ The generator then repeated the degradation with a mixed trend: peak-to-peak 3 p
 ### 11.5 Not done
 
 - The full-width limit is judged after the fit. It is not a constraint inside either solver.
-- The amplitude-cosine cancellation on XY Boo is left as it is. Raising the amplitude cap, or bounding the cosines, was not chosen.
+- The amplitude-cosine cancellation on XY Boo came from an error that is repaired (2027-01-01). Bounding the cosines was not needed.
 - A linear inner solution for the amplitudes, the cosines and the baselines is postponed.
 - `min_wall` is still not a field of `TimingRecipe` (open item).
 - The 27-file status count made before the solver choice was settled is not the result of the present default.
