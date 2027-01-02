@@ -315,9 +315,9 @@ def run_staged_fit(
     )
     if fwhm_d / cadence_d < config.min_points_per_fwhm:
         logger.warning(
-            "Fewer than %.0f points per FWHM; contacts may be exposure-smeared "
-            "and D biased wide (set FitConfig.exposure_days to integrate over the exposure).",
+            "Fewer than %.0f points per FWHM: the shape of the eclipse is poorly resolved%s.",
             config.min_points_per_fwhm,
+            "" if config.exposure_days else ", and without exposure_days D is biased wide",
         )
     if g["A2"] < 0:
         raise InvalidLightCurve(

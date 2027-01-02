@@ -44,7 +44,7 @@ The names must be columns that `volightcurve` reports as flux and flux error. Th
 ## 3. The exposure rule
 
 `tess_exposure_days(t)` returns the effective exposure from the median cadence: 0.8 of the cadence at every cadence except 20 s, where it is the full cadence. The 20 percent loss is the onboard cosmic-ray mitigation, a mission property for SPOC, QLP and full-frame light curves alike. An irregular cadence raises `ValueError`.
-The exposure matters when exposure/FWHM is large. Without it a long cadence biases D wide. The `exptime` column of the file is not used, because VOTable has no standard for it.
+The searches always average the model over this exposure. If the cadence is irregular, give `exposure_days` yourself: otherwise the model is not averaged, and the reasons and a warning say so. Without the average a long cadence biases D wide, and sharp minima give wrong times also when exposure/FWHM is small. The `exptime` column of the file is not used, because VOTable has no standard for it.
 
 ## 4. Calibrated settings
 

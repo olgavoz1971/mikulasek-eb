@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Changed results
+
+- **The model is always averaged over the exposure when the exposure time is known.** Until 0.3.1
+  `propose_candidates` did this only if the exposure was longer than 0.1 of the eclipse width. Sharp
+  minima need it also below that limit: for a synthetic star with two nearly equal components (600 s) the rms
+  error of the times falls from 4.5 to 2.3 s (primary) and from 6.0 to 3.8 s (secondary). Automatic fits
+  change where the average was off, mainly 600 s, 120 s and 20 s data. Stored solutions keep their own setting.
+- If the exposure time is unknown, the model is not averaged, as before, but the reasons of the
+  candidate and a warning now say so.
+
+### Removed
+
+- `RuleSettings.exposure_over_fwhm_min`, also from the TESS rules. Code that builds its own `RuleSettings`
+  must drop it. The measured feature `exposure_over_fwhm` stays. `exposure_days=None` in your own configuration
+  still switches the average off.
+
 ## 0.3.1 (2027-01-01)
 
 ### Fixed

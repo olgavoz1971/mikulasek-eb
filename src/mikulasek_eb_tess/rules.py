@@ -67,7 +67,6 @@ FEATURES_EDGE_ONLY = dataclasses.replace(FEATURES, contacts=None)
 RULES = RuleSettings(
     harmonic_sigma=3.0,
     ocon_sigma=3.0,
-    exposure_over_fwhm_min=0.1,
     baseline_orders=(0, 1),
     parity_sigma=3.0,
     offset_sigma=3.0,

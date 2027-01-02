@@ -41,7 +41,7 @@ Units: phase in cycles, depths in mag, widths in cycles unless stated.
 | B4 | `fwhm1`, `fwhm2` | Full width at half depth (linear interpolation on the binned fold) | D starts, resolved check |
 | B5 | `fwhm_ratio` | fwhm2 / fwhm1 | separate D2, G2 |
 | B6 | `points_per_fwhm` | Points per cycle times fwhm1 | resolved check (Phase 3 rule: 8) |
-| B7 | `exposure_over_fwhm` | A3 in days, divided by fwhm1 times period | exposure integration on or off |
+| B7 | `exposure_over_fwhm` | A3 in days, divided by fwhm1 times period | information only (until 0.3.1 it switched the exposure integration) |
 
 ### C. Eclipse shape (what the bottom and the wings look like)
 Width at level q means the width of the region deeper than q times the eclipse depth.
@@ -95,7 +95,7 @@ The rules only decide which candidates are tried. All thresholds are placeholder
 | O'Connell | candidate with `ocon` on if D5 is above 3 |
 | C free | candidate only if the eclipse is wide (fwhm1 above 0.1) |
 | Separate D2, G2 | candidate if B5 differs from 1 by more than its error |
-| Exposure | on if B7 above 0.1, phase grid from `exposure.suggest_grid` |
+| Exposure | on whenever A3 is known, phase grid from `exposure.suggest_grid`. If A3 is unknown: off, with a reason and a warning |
 | Baseline | F3 |
 | Warnings | E1 (P/2), B3 (eccentric), A4 or B6 (unresolved), A7 (bad data), E2 versus E3 (drifting ephemeris) |
 
@@ -184,7 +184,11 @@ configurations, each with written reasons. They never fit anything.
   give the significant harmonics only.
 - Baseline order 0 and 1 are both tried. `ocon` is added when the maxima
   differ significantly (> 3 sigma).
-- Exposure integration is switched on when exposure / FWHM > 0.1.
+- Exposure integration is on whenever the exposure time is known. Until 0.3.1 it
+  was on only when exposure / FWHM > 0.1. That limit was wrong for sharp minima:
+  two nearly equal stars seen edge-on (600 s data, ratio 0.07) have a corner at
+  the minimum, which the exposure rounds. Without the average the times were off
+  by 4.5 and 6.0 s (rms, primary and secondary), with it by 2.3 and 3.8 s.
 - A gap split is added when the features found gaps.
 - `review_features` lists reasons to ask a human (for example a possible
   double period from odd/even differences); these are never silently resolved.
@@ -200,7 +204,7 @@ evidence is overstated). Thresholds are placeholders until more stars exist.
 ## 12. Scope and calibration plan
 
 **Scope.** Sections 1 to 11 are valid for TESS data only. The thresholds
-(edge level, contact indicator, equal-depth ratio, ΔBIC, exposure switch) were
+(edge level, contact indicator, equal-depth ratio, ΔBIC) were
 set on TESS light curves and depend on TESS cadence, noise and systematics.
 The selector is not expected to work on Gaia or ground-based data without a new
 calibration.

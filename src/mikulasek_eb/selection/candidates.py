@@ -26,7 +26,6 @@ class RuleSettings:
         harmonic_sigma (float): A harmonic is kept if its cosine amplitude exceeds this
             many errors (separated eclipses only).
         ocon_sigma (float): O'Connell term (S1) is included above this maxima significance.
-        exposure_over_fwhm_min (float): Exposure integration is switched on above this ratio.
         baseline_orders (tuple): Baseline polynomial degrees offered as candidates.
         parity_sigma (float): Odd/even depth difference above this suggests period 2P.
         offset_sigma (float): Secondary offset above this many errors suggests eccentricity.
@@ -42,7 +41,6 @@ class RuleSettings:
 
     harmonic_sigma: float
     ocon_sigma: float
-    exposure_over_fwhm_min: float
     baseline_orders: tuple
     parity_sigma: float
     offset_sigma: float
@@ -188,15 +186,20 @@ def propose_candidates(features: Features, rules: RuleSettings) -> list:
         f"maxima differ by {v['maxima_significance']:.1f} sigma: S1 {'on' if ocon else 'off'}"
     )
     # exposure
-    expo_days = None
-    if (
-        g["exposure_over_fwhm"] is not None
-        and g["exposure_over_fwhm"] > r.exposure_over_fwhm_min
-    ):
-        expo_days = sm["exposure_s"] / 86400.0
-        reasons_common.append(
-            f"exposure is {g['exposure_over_fwhm']:.2f} of the FWHM: integrate"
+    if sm["exposure_s"] is None:
+        expo_days = None
+        note = (
+            "exposure time unknown: the model is not averaged over the exposure; "
+            "sharp minima can give wrong times"
         )
+        logger.warning("%s", note)
+    else:
+        expo_days = sm["exposure_s"] / 86400.0
+        ratio = g["exposure_over_fwhm"]
+        note = f"model averaged over the exposure of {sm['exposure_s']:.0f} s"
+        if ratio is not None:
+            note += f" ({ratio:.2g} of the FWHM)"
+    reasons_common.append(note)
     gap = features.settings["gap_days"] if sm["n_gaps"] else None
     out = []
     for harmonics in sets:

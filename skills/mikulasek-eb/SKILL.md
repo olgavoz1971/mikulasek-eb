@@ -25,7 +25,7 @@ The core never imports the selection layer or the adapter, and needs no survey p
 
 Hard limits of the code. Say so to the user when relevant, never work around them silently:
 - circular orbits only (secondary must sit at phase 0.5); eccentric systems are out of scope;
-- exposure integration is optional (`exposure_days` on the data layer). Without it a long cadence biases D wide; see section 10 of the implementation notes;
+- exposure integration is set by `exposure_days` on the data layer. Proposed candidates always use it when the exposure time is known; if it is not known they say so in their reasons and as a warning. `exposure_days=None` in your own configuration switches it off. Without it a long cadence biases D wide, and sharp minima give wrong times at any cadence; see section 10 of the implementation notes;
 - no eclipse-asymmetry parameter (an asymmetric minimum biases timings);
 - the default solver is Levenberg-Marquardt. Every fit then carries a status (`ok`, `bound-active`, `unresolved`); `time` refuses anything but `ok`. See `docs/mikulasek_implementation_notes.md`, section 11. `FitPolicy.bounded_solver` is an optional second attempt, not the default;
 - the optional second eclipse component (section 4b) is my extension, not part of the paper's method; label it as such in every report.
@@ -129,7 +129,7 @@ Always report both fits. In a synthetic test (short flat bottom, 2 mmag noise, d
 Points per FWHM = FWHM_days / cadence, with FWHM_days ≈ (FWHM in phase) × P.
 - ≥ 20: excellent; whole-phase and local timings both fine.
 - 8–20: fine for the global fit; local timings possible but check σ.
-- < 8 (long cadence on narrow eclipses): use folded data for the template; individual timings mostly rely on the template (whole phase). Report that D is biased wide because exposure smearing is not modelled.
+- < 8 (long cadence on narrow eclipses): use folded data for the template; individual timings mostly rely on the template (whole phase). If the fit has no exposure average (`exposure_days=None`), report that D is biased wide.
 
 ## 6. Timings
 

@@ -86,8 +86,8 @@ A candidate is a **full configuration of the fit**, written as a `Config`:
 - **Baseline order:** `b0` is a constant level per stretch of data; `b1` is
   a straight line per stretch. This absorbs instrumental drift. It is not
   part of the star's eclipse shape.
-- **Exposure integration:** on when the exposure is a large fraction of the
-  eclipse width. The model is averaged over the TESS exposure at each point.
+- **Exposure integration:** always on when the exposure time is known. The
+  model is averaged over the TESS exposure at each point.
 - **Gap split:** if there are gaps, each stretch of data gets its own
   baseline.
 

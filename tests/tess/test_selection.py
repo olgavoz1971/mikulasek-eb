@@ -53,7 +53,7 @@ def test_candidates_are_valid_configs_with_reasons_and_baseline_choices():
     assert all(c.reasons for c in cands)
     assert all(
         c.config.data.exposure_days is not None for c in cands
-    )  # 0.16 of the FWHM
+    )
     assert len({c.name for c in cands}) == len(cands)
 
 
