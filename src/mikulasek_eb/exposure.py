@@ -23,6 +23,12 @@ MIN_REGULAR_FRACTION = 0.5
 # Relative tolerance for "agrees with the median cadence".
 CADENCE_RELATIVE_TOL = 0.1
 
+# Cadences that differ by more than this fraction belong to different exposures.
+OTHER_CADENCE_TOL = 0.2
+
+# Solutions without a stored cadence: an exposure below this fraction of the cadence is suspicious.
+MIN_DUTY_CYCLE = 0.5
+
 # Phase grid of the average in flux: fewest steps per cycle, fewest steps in one exposure and
 # in one FWHM, and the most steps. The error is below about 0.02 mmag for normal eclipses.
 MIN_GRID = 8000
@@ -59,6 +65,61 @@ def estimate_cadence_days(t: np.ndarray) -> float:
             f"{cadence * 86400:.1f} s: irregular or mixed cadence; set the exposure explicitly."
         )
     return cadence
+
+
+def cadence_or_none(t: np.ndarray) -> float | None:
+    """Cadence of a light curve, or None if it is irregular.
+
+    Args:
+        t (ndarray): Observation times (days).
+
+    Returns:
+        float | None: Cadence (days).
+    """
+    try:
+        return estimate_cadence_days(t)
+    except ValueError:
+        return None
+
+
+def warn_if_other_cadence(t: np.ndarray, solution) -> bool:
+    """Warn if the timed data have another cadence than the data of the template.
+
+    The template is averaged over the exposure of its own data. With another exposure its
+    minimum has the wrong shape and the times can be wrong by many seconds. The cadence of
+    the template's data is stored since version 0.4.1. For an older solution the cadence of
+    the timed data is compared with the stored exposure: the exposure cannot be longer than
+    the cadence, and is rarely shorter than half of it.
+
+    Args:
+        t (ndarray): Times of the timed data (days).
+        solution (ModelSolution): Template.
+
+    Returns:
+        bool: True if a warning was given. False also if a cadence is unknown.
+    """
+    cadence = cadence_or_none(t)
+    if cadence is None:
+        return False
+    own = solution.provenance.get("cadence_days")
+    exposure = None if solution.exposure is None else solution.exposure["days"]
+    if own is not None:
+        differs = abs(cadence / own - 1.0) > OTHER_CADENCE_TOL
+        source = f"the template comes from data with a cadence of {own * 86400:.0f} s"
+    elif exposure is not None:
+        ratio = exposure / cadence
+        differs = ratio > 1.0 + CADENCE_RELATIVE_TOL or ratio < MIN_DUTY_CYCLE
+        source = f"the template is averaged over {exposure * 86400:.0f} s"
+    else:
+        return False
+    if differs:
+        logger.warning(
+            "the timed data have a cadence of %.0f s, but %s: its exposure average does not fit "
+            "and the times can be wrong; use fit_borrowed with the exposure of the timed data",
+            cadence * 86400.0,
+            source,
+        )
+    return bool(differs)
 
 
 def estimate_exposure_days(t: np.ndarray, duty_cycle: float = 1.0) -> float:

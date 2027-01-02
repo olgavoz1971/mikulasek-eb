@@ -38,7 +38,7 @@ import numpy as np
 from .api import FitOutput, validate_lightcurve
 from .config import Config, DataSetup
 from .errors import ConfigError, InvalidLightCurve
-from .exposure import suggest_grid
+from .exposure import cadence_or_none, suggest_grid
 from .fitting import fit_global
 from .model import PROFILES, EBModel
 from .solution import ModelSolution, package_version, plain
@@ -296,6 +296,7 @@ def fit_borrowed(
             epoch_jd=prov["epoch_jd"],
             period_input_days=period,
             package_version=package_version(),
+            cadence_days=cadence_or_none(t_mjd),
             borrowed_from=reference.solution_hash(),
             plan=plan.to_dict(),
         ),

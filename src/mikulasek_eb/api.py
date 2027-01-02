@@ -22,6 +22,7 @@ from .config import (
     TimingRecipe,
 )
 from .errors import InvalidLightCurve
+from .exposure import cadence_or_none, warn_if_other_cadence
 from .pipeline import FitPipelineResult, run_staged_fit
 from .solution import ModelSolution, package_version, plain
 from .helpers import mjd_to_jd
@@ -191,6 +192,7 @@ def solution_from_pipeline(
             epoch_jd=float(epoch_jd),
             period_input_days=float(period_days),
             package_version=package_version(),
+            cadence_days=cadence_or_none(result.t_mjd),
         ),
     )
     logger.info(
@@ -286,6 +288,7 @@ def time(
     recipe = solution.config.timing if recipe is None else recipe
     Config(solution.config.model, solution.config.data, timing=recipe).validate()
     t_mjd, mag, sig = (np.asarray(a, dtype=float) for a in (t_mjd, mag, sig))
+    warn_if_other_cadence(t_mjd, solution)
     model = solution.build_model()
     timings, rejected = {}, {}
     for kind in which:
@@ -391,6 +394,7 @@ def time_cycles(
     prov = solution.provenance
     validate_lightcurve(t_mjd, mag, sig, prov["period_input_days"], prov["epoch_jd"])
     t_mjd, mag, sig = (np.asarray(a, dtype=float) for a in (t_mjd, mag, sig))
+    warn_if_other_cadence(t_mjd, solution)
     ephem = solution.ephem
     model = solution.build_model()
     th = phase(t_mjd, ephem["M0"], ephem["P0"], ephem.get("Pdot", 0.0))

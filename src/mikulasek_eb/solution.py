@@ -75,7 +75,8 @@ class ModelSolution:
         exposure (dict | None): How the exposure was averaged
             (``EBModel.exposure_settings``), or None. ``{"days", "nsub"}`` is the older
             average in magnitudes; such a solution is still evaluated that way.
-        provenance (dict): data_id, epoch_jd, period_input_days, package_version.
+        provenance (dict): data_id, epoch_jd, period_input_days, package_version and, since
+            0.4.1, cadence_days (cadence of the fitted data, None if irregular).
         schema_version (int): Version of the serialised layout.
     """
 

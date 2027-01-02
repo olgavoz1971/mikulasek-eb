@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Warning for a template from other data.** `time` and `time_cycles` keep the exposure of the template. They now
+  warn if the timed data have another cadence than the data of the template: use `fit_borrowed` first. Synthetic
+  example: a 120 s template on 1800 s data gave times with a scatter of 27 s, with `fit_borrowed` 5 s. No time is
+  changed or removed.
+- `ModelSolution.provenance["cadence_days"]`: cadence of the fitted data, None if it is irregular. For older solutions
+  the stored exposure is compared with the cadence instead.
+
 ## 0.4.0 (2027-01-02)
 
 ### Changed results
